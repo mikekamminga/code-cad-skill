@@ -90,7 +90,7 @@ def titles(fdir, notes):
             unit = W if tall else H
             big = labels.font(int(unit * (0.105 if n.get("title") else 0.066)), True)
             small = labels.font(int(unit * 0.036))
-            ink = (255, 255, 255) if notes.get("dark") else (24, 24, 26)
+            ink = None                                   # chosen below from what is under the words
             al = int(255 * n["alpha"])
             lines = n.get("text", "").split("\n") if n.get("text") else []
             lh = big.size * 1.12
@@ -100,10 +100,17 @@ def titles(fdir, notes):
             mid = H * {"top": 0.13, "bottom": 0.82, "middle": 0.5}[where]
             y = mid - block / 2
 
+            widest = max([d.textlength(t, font=big) for t in lines] + [d.textlength(n.get("sub", ""), font=small)])
+            x0 = (W - widest) / 2 if centre else W * 0.06
+            under = img.convert("L").crop((int(max(0, x0)), int(max(0, y)), int(min(W, x0 + widest)), int(min(H, y + block))))
+            light = sum(under.resize((8, 4)).getdata()) / 32.0 > 135
+            ink = (24, 24, 26) if light else (255, 255, 255)
+            notes_dark = not light
+
             def put(xy, text, font, alpha):
                 for dx, dy, sh in ((0, 2, 0.45), (0, 5, 0.25), (0, 9, 0.12)):       # a soft shadow, so it reads on anything
                     k = font.size / 40.0
-                    d.text((xy[0] + dx * k, xy[1] + dy * k), text, font=font, fill=(0, 0, 0, int(alpha * sh)) if notes.get("dark")
+                    d.text((xy[0] + dx * k, xy[1] + dy * k), text, font=font, fill=(0, 0, 0, int(alpha * sh)) if notes_dark
                            else (255, 255, 255, int(alpha * sh)))
                 d.text(xy, text, font=font, fill=ink + (alpha,))
             for line in lines:
@@ -242,7 +249,7 @@ def main():
             rate = str(notes["fps"] / 8) if a.draft else str(notes["fps"])
             mp4 = os.path.join(out, stem + ".mp4")
             subprocess.run([ff, "-y", "-loglevel", "error", "-framerate", rate, "-pattern_type", "glob", "-i",
-                            os.path.join(fdir, "titled", "*.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16",
+                            os.path.join(fdir, "titled", "*.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20",
                             "-movflags", "+faststart", "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", mp4], check=True)
             print("FILM:", mp4)
             publish_films(out)
