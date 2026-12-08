@@ -38,6 +38,27 @@ dict(name="clamp", az=-72, el=10, focal=105, parts=["knob", "pad"], margin=2.0, 
 | `colourway`, `backdrop`, `size`, `samples`, `true_layers` | Per-shot overrides |
 | `labels`, `title` | `labels=[dict(part="knob", text="Clamp knob", note="one line more")]`; `at=(x, y, z)` in place of `part` for an exact point; `side="left"` to force a side |
 
+## A place to stand: sets, props, camera finish
+
+On the paper sweep a product looks like a catalogue entry. In a set it looks photographed: a worktop, a wall behind it, light from a window at the side, things beside it, the background out of focus.
+
+```python
+SET = "oak"            # every shot stands here unless it says set="studio"; or leave it out and pass --set oak
+PROPS = [dict(kind="towel", at=(-330, 215), turn=14, size=(300, 190), colour="#d8d1c2", stripe="#3d5a73"),
+         dict(kind="bowl", at=(330, 175), r=62, fill=0.7),
+         dict(kind="drops", at=(-60, -135), spread=(170, 70), n=46, seed=7)]     # mm, on the worktop
+FINISH = "soft"        # what the camera adds: clean (nothing), soft, film (more glow, darker corners, more grain)
+```
+
+| Set | Worktop | Wall | Light |
+| --- | --- | --- | --- |
+| `oak` | pale oak staves | white glazed tiles | daylight |
+| `concrete` | grey cast concrete | pale plaster | daylight |
+| `walnut` | dark walnut staves | charcoal plaster | one warm lamp, evening |
+| `slate` | honed black stone | near-black plaster | one warm lamp, evening |
+
+Everything is made from nothing in `bl_set.py`: no texture files to find. A shot or a film may name its own `set`, `props=False`, `finish`. In a set a shot without `fstop` gets f/13; a whole-product shot wants f/8 to f/11 and a low camera (`el` 12 to 16) so the wall shows; a close-up wants f/5.6. Put props where they do not touch the product from any shot you use: look at the plan of the part boxes in `scene.json`. The picture as rendered is kept in `raw/`; the finish is put on a copy.
+
 ## Film
 
 `FILM` is the plain walk-through; `FILMS = {name: dict(cuts=[...], backdrop=, colourway=, floor="gloss", fps=24)}` holds named films, rendered with `render.py film DIR name`. `--size 1080x1920` gives a vertical film (`name_vertical.mp4`): shots are framed again for the tall picture, so one storyboard serves both.

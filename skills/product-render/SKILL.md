@@ -15,6 +15,7 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/render.py all DIR        # export, every sti
 python3 ${CLAUDE_SKILL_DIR}/scripts/render.py stills DIR hero clamp --size 1200x800 --samples 64    # two shots, quick
 python3 ${CLAUDE_SKILL_DIR}/scripts/render.py stills DIR hero --colourway bone
 python3 ${CLAUDE_SKILL_DIR}/scripts/render.py film DIR --draft      # every 8th frame, small: under a minute
+python3 ${CLAUDE_SKILL_DIR}/scripts/render.py stills DIR hero --set oak # in a place: worktop, wall, window light, props (oak, concrete, walnut, slate)
 python3 ${CLAUDE_SKILL_DIR}/scripts/render.py film DIR --fps 24     # the walk-through film: run it in the background
 python3 ${CLAUDE_SKILL_DIR}/scripts/render.py film DIR promo --size 1080x1920    # a named film, vertical, with captions
 python3 ${CLAUDE_SKILL_DIR}/scripts/render.py viewer DIR     # out/render/viewer: serve the folder, open index.html

@@ -15,6 +15,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bl_materials as mats  # noqa: E402
+import bl_set  # noqa: E402
 
 if json.load(open(sys.argv[sys.argv.index("--") + 1])).get("do") == "film":
     mats.BEVEL_SAMPLES = 2                                # rounded edges cost rays: fewer per frame of a film
@@ -174,12 +175,42 @@ class Studio:
         bg = nt.nodes["Background"]
         self.bg = bg
         exr = os.path.join(bpy.utils.resource_path("LOCAL"), "datafiles", "studiolights", "world", "studio.exr")
+        self.env = self.turn = None
+        self.places, self.place, self.props, self.centre = {}, None, None, (0.0, 0.0)
         if os.path.exists(exr):                                     # soft reflections for metal and gloss
             env = nt.nodes.new("ShaderNodeTexEnvironment")
             env.image = bpy.data.images.load(exr)
             nt.links.new(env.outputs[0], bg.inputs[0])
+            co, mp = nt.nodes.new("ShaderNodeTexCoord"), nt.nodes.new("ShaderNodeMapping")
+            nt.links.new(co.outputs["Generated"], mp.inputs["Vector"])
+            nt.links.new(mp.outputs["Vector"], env.inputs["Vector"])
+            self.env, self.turn = env, mp
         bg.inputs[1].default_value = 0.25
         s.world = w
+
+    def _world(self, name, strength):
+        if self.env:
+            exr = os.path.join(bpy.utils.resource_path("LOCAL"), "datafiles", "studiolights", "world", name + ".exr")
+            if os.path.basename(self.env.image.filepath) != name + ".exr" and os.path.exists(exr):
+                self.env.image = bpy.data.images.load(exr, check_existing=True)
+        self.bg.inputs[1].default_value = strength
+
+    def use_set(self, name, show_props=True):
+        """Stand the product in a place (bl_set.SETS) and not on the paper sweep. Returns True for a dark picture."""
+        if name not in bl_set.SETS:
+            raise SystemExit("no set called %r; there are: %s" % (name, ", ".join(bl_set.SETS)))
+        if name not in self.places:
+            self.places[name] = bl_set.Place(name, self.z, self.centre)
+        if self.props is None:
+            self.props = bl_set.props(SC.get("props"), self.z)
+        for n, pl in self.places.items():
+            pl.show(n == name)
+        for ob in self.props:
+            ob.hide_render = ob.hide_viewport = not show_props
+        self.place = self.places[name]
+        self.sweep.hide_render = True
+        self._world(self.place.spec["world"], self.place.spec["strength"])
+        return self.place.spec["dark"]
 
     def _sweep(self):
         """A paper sweep: floor, a round bend, a back wall. Drawn facing -y; turned to the camera per shot."""
@@ -205,6 +236,12 @@ class Studio:
 
     def backdrop(self, name, gloss=False):
         col = BACKDROPS.get(name or "paper", name or "paper")
+        for pl in self.places.values():
+            pl.show(False)
+        for ob in self.props or []:
+            ob.hide_render = True
+        self.place, self.sweep.hide_render = None, False
+        self._world("studio", 0.12)
         if self.paper is None:
             self.paper = mats.paper("paper", col)
             self.sweep.data.materials.append(self.paper)
@@ -273,6 +310,16 @@ class Studio:
                    "fill": ((2.4, -2.2, 0.8), 3.0, 0.5, (0.85, 0.92, 1.0)),
                    "rim": ((1.5, 2.4, 2.2), 1.8, 40.0, (0.92, 0.96, 1.0)),
                    "top": ((0.0, 0.8, 4.0), 2.5, 1.2, (1.0, 1.0, 1.0))}
+        if mood == "window":                     # daylight through a window at the side, a little from the room
+            rig = {"key": ((-3.0, 0.7, 2.0), 1.3, 17.0, (1.0, 0.95, 0.88)),
+                   "fill": ((2.6, -2.2, 1.0), 4.0, 0.9, (0.9, 0.94, 1.0)),
+                   "rim": ((2.2, 1.7, 2.0), 1.4, 7.0, (1.0, 0.98, 0.95)),
+                   "top": ((0.0, 0.0, 4.0), 5.0, 0.6, (1.0, 1.0, 1.0))}
+        if mood == "evening":                    # one low warm lamp, the room nearly dark
+            rig = {"key": ((-2.6, 0.4, 1.3), 1.2, 20.0, (1.0, 0.86, 0.7)),
+                   "fill": ((2.6, -2.0, 1.0), 4.0, 0.5, (0.8, 0.88, 1.0)),
+                   "rim": ((2.0, 1.7, 1.8), 1.4, 22.0, (0.85, 0.92, 1.0)),
+                   "top": ((0.0, 0.5, 4.0), 3.0, 0.8, (1.0, 1.0, 1.0))}
         for name, (pos, size, watts, col) in rig.items():
             ob = self.lights[name]
             ob.data.shape = "DISK" if name != "rim" else "RECTANGLE"
@@ -283,6 +330,10 @@ class Studio:
             ob.data.color = col
             self.aim(ob, t + rot @ (Vector(pos) * r), t)
         self.sweep.matrix_world = Matrix.Translation((t.x, t.y, self.z)) @ behind
+        if self.place:
+            self.place.behind(t, az, self.r * 1.25 + 0.28)
+        if self.turn:                            # the room turns with the lights, so reflections agree with them
+            self.turn.inputs["Rotation"].default_value = (0.0, 0.0, -math.radians(az + turn) if self.place else 0.0)
 
 
 # --- shots -----------------------------------------------------------------------
@@ -314,19 +365,27 @@ def backdrop_for(shot):
     return shot.get("backdrop") or JOB.get("backdrop") or way.get("backdrop") or SC.get("backdrop")
 
 
+def set_for(shot):
+    """The place a shot stands in: its own `set`, else the command's --set, else the project's SET. "" or "studio": none."""
+    name = shot.get("set", JOB.get("set") or SC.get("set"))
+    return None if name in (None, "", "studio", "paper") else name
+
+
 def set_shot(studio, product, shot, size, reach):
     product.dress(shot.get("colourway", JOB.get("colourway")))
     product.pose(shot.get("explode", 0.0), hide=shot.get("hide", ()), motion=shot.get("motion"), phase=shot.get("phase", 0.0))
-    dark = studio.backdrop(backdrop_for(shot))
+    place = set_for(shot)
+    dark = studio.use_set(place, shot.get("props", True)) if place else studio.backdrop(backdrop_for(shot))
     focal = shot.get("focal", 70.0)
     pts = product.box(shot.get("parts"), shot.get("explode", 0.0))
     if shot.get("box"):                                  # frame this region, mm: x0, y0, z0, x1, y1, z1
         b = shot["box"]
         pts = [Vector((x, y, z)) * MM for x in (b[0], b[3]) for y in (b[1], b[4]) for z in (b[2], b[5])]
     target, dist = studio.frame(pts, shot.get("az", -38), shot.get("el", 24), focal, size, shot.get("margin", 1.1),
-                                fstop=shot.get("fstop"), shift=shot.get("shift", (0, 0)))
+                                fstop=shot.get("fstop", 13 if place else None), shift=shot.get("shift", (0, 0)))
     span = max((p - target).length for p in pts)
-    studio.light(target, shot.get("az", -38), max(span, reach * 0.35), dark, shot.get("mood", "soft"), shot.get("light_turn", 0.0))
+    mood = shot.get("mood", ("evening" if dark else "window") if place else "soft")
+    studio.light(target, shot.get("az", -38), max(span, reach * 0.35), dark, mood, shot.get("light_turn", 0.0))
     product.pixel((36.0 / focal) / size[0])
     product.layers(dist * 1000.0 * (36.0 / focal) / size[0], shot.get("true_layers", False))
     return target, dist
@@ -335,6 +394,7 @@ def set_shot(studio, product, shot, size, reach):
 def stills(studio, product, reach):
     s = bpy.context.scene
     names = JOB.get("shots") or [x["name"] for x in (SC.get("shots") or DEFAULT_SHOTS)]
+    done = []
     for name in names:
         shot = shot_named(name)
         size = shot.get("size", JOB.get("size", [2400, 1600]))
@@ -343,6 +403,9 @@ def stills(studio, product, reach):
         set_shot(studio, product, shot, size, reach)
         way = shot.get("colourway", JOB.get("colourway"))
         stem = name + ("_" + JOB["colourway"] if JOB.get("colourway") and not shot.get("colourway") else "")
+        stem += "_" + JOB["set"] if JOB.get("set") and "set" not in shot else ""
+        look = shot.get("finish", JOB.get("finish") or SC.get("finish") or ("soft" if set_for(shot) else "clean"))
+        done.append(dict(stem=stem, finish=look))
         s.render.filepath = os.path.join(OUT, stem + ".png")
         bpy.ops.render.render(write_still=True)
         if shot.get("labels"):
@@ -350,6 +413,7 @@ def stills(studio, product, reach):
                            dark=studio.backdrop(backdrop_for(shot))),
                       open(os.path.join(OUT, stem + ".labels.json"), "w"), indent=1)
         print("STILL:", s.render.filepath, way or "")
+    json.dump(done, open(os.path.join(OUT, "finish.json"), "w"))
 
 
 # --- film ------------------------------------------------------------------------
@@ -379,8 +443,14 @@ def film(studio, product, reach):
     way = JOB.get("colourway") or spec.get("colourway")
     product.dress(way)
     wayd = (SC.get("colourways") or {}).get(way or "", {})
-    dark = studio.backdrop(JOB.get("backdrop") or spec.get("backdrop") or wayd.get("backdrop") or SC.get("backdrop"),
-                           gloss=spec.get("floor") == "gloss")
+    place = set_for(spec) if ("set" in spec or JOB.get("set")) else None
+    if place:
+        dark = studio.use_set(place, spec.get("props", True))
+    else:
+        dark = studio.backdrop(JOB.get("backdrop") or spec.get("backdrop") or wayd.get("backdrop") or SC.get("backdrop"),
+                               gloss=spec.get("floor") == "gloss")
+    plain = (("evening" if dark else "window") if place else "soft")
+    look = spec.get("finish", JOB.get("finish") or SC.get("finish") or ("soft" if place else "clean"))
     n_steps = max(r["step"] for r in product.rows.values()) + 1
     px = lambda st: st["dist"] * 1000.0 * (36.0 / st["focal"]) / size[0]  # noqa: E731
 
@@ -394,7 +464,7 @@ def film(studio, product, reach):
         target, dist = studio.frame(pts, shot.get("az", -38), shot.get("el", 24), focal, size, shot.get("margin", 1.1))
         span = max((p - target).length for p in pts)
         return dict(az=shot.get("az", -38), el=shot.get("el", 24), focal=focal, target=target.copy(), dist=dist,
-                    fstop=shot.get("fstop"), span=max(span, reach * 0.35), mood=shot.get("mood", "soft"),
+                    fstop=shot.get("fstop", 13 if place else None), span=max(span, reach * 0.35), mood=shot.get("mood", plain),
                     hide=tuple(shot.get("hide", ())), turn=shot.get("light_turn", 0.0))
 
     def as_shot(x):
@@ -424,7 +494,7 @@ def film(studio, product, reach):
                 b["az"] += 360
         b["explode"] = ex1
         hide = cut.get("hide", a["hide"] if hard else ())
-        mood = cut.get("mood", a["mood"] if hard else "soft")
+        mood = cut.get("mood", a["mood"] if hard else plain)
         for i in range(n):
             t = (i + 1) / n
             e = t if cut.get("linear", hard) else smoother(t)
@@ -472,7 +542,7 @@ def film(studio, product, reach):
             bpy.ops.render.render(write_still=True)
         state = dict(b)
         state.update(az=b["az"] + cut.get("orbit", 0.0), el=b["el"] + cut.get("rise", 0.0), dist=b["dist"] * cut.get("push", 1.0))
-    json.dump(dict(fps=fps, size=size, dark=dark, frames=notes), open(os.path.join(frames, "notes.json"), "w"))
+    json.dump(dict(fps=fps, size=size, dark=dark, finish=look, frames=notes), open(os.path.join(frames, "notes.json"), "w"))
     print("FILM: %d frames at %d a second -> %s" % (f, fps, frames))
 
 
@@ -513,6 +583,7 @@ def main():
     size = Vector(SC["size"]) * MM
     reach = size.length / 2
     studio = Studio(reach, SC["floor"] * MM)
+    studio.centre = (SC["centre"][0] * MM, SC["centre"][1] * MM)
     if JOB["do"] == "film":
         film(studio, product, reach)
     else:

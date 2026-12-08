@@ -74,9 +74,14 @@ def titles(fdir, notes):
     shutil.rmtree(dst, ignore_errors=True)
     os.makedirs(dst)
     by = {n["f"]: n for n in notes["frames"]}
+    import finish
+    look = finish.LOOKS.get(notes.get("finish") or "clean", finish.LOOKS["clean"])
     for png in sorted(glob.glob(os.path.join(fdir, "*.png"))):
         n = by.get(int(os.path.basename(png)[:-4]), {})
-        img = Image.open(png).convert("RGBA")
+        img = Image.open(png)
+        if any(look):
+            img = finish.finish(img, *look)
+        img = img.convert("RGBA")
         W, H = img.size
         tall = H > W
         if n.get("alpha", 0) > 0 and (n.get("text") or n.get("sub")):
@@ -133,6 +138,25 @@ def publish_films(out):
         print("FILMS in the viewer:", ", ".join(m["title"] for m in made))
 
 
+def camera_finish(out):
+    """Glow, dark corners and grain on the stills just rendered; the picture as rendered is kept in raw/."""
+    import finish
+    from PIL import Image
+    path = os.path.join(out, "finish.json")
+    if not os.path.exists(path):
+        return
+    for row in json.load(open(path)):
+        look = finish.LOOKS.get(row["finish"], finish.LOOKS["clean"])
+        png = os.path.join(out, row["stem"] + ".png")
+        if not any(look) or not os.path.exists(png):
+            continue
+        os.makedirs(os.path.join(out, "raw"), exist_ok=True)
+        raw = os.path.join(out, "raw", row["stem"] + ".png")
+        shutil.copy(png, raw)
+        finish.finish(Image.open(raw), *look).save(png)
+    os.remove(path)
+
+
 def export(d, out):
     env = dict(os.environ, RENDER_PROJECT=d, RENDER_OUT=out)
     r = subprocess.run([find("FREECADCMD", FREECAD), os.path.join(HERE, "fc_export.py")], env=env,
@@ -162,6 +186,9 @@ def main():
     ap.add_argument("shots", nargs="*")
     ap.add_argument("--colourway")
     ap.add_argument("--backdrop")
+    ap.add_argument("--set", help="stand it in a place: oak, walnut, slate, concrete (studio: the paper sweep)")
+    ap.add_argument("--finish", help="what the camera adds: clean, soft, film")
+    ap.add_argument("--out", help="write here and not to DIR/out/render")
     ap.add_argument("--size")
     ap.add_argument("--samples", type=int)
     ap.add_argument("--fps", type=int)
@@ -176,10 +203,14 @@ def main():
             sys.exit("presentation.py is already there; nothing changed")
         shutil.copy(os.path.join(HERE, "..", "assets", "presentation.py"), dst)
         return print("INIT:", dst)
-    out = os.path.join(d, "out", "render")
+    out = os.path.abspath(a.out) if a.out else os.path.join(d, "out", "render")
     os.makedirs(out, exist_ok=True)
     scene = os.path.join(out, "scene.json")
     job = dict(scene=scene, out=out, keep=a.keep)
+    if a.set:
+        job["set"] = a.set
+    if a.finish:
+        job["finish"] = a.finish
     for k in ("colourway", "backdrop", "samples", "fps"):
         if getattr(a, k):
             job[k] = getattr(a, k)
@@ -189,6 +220,7 @@ def main():
         export(d, out)
     if a.do in ("stills", "all"):
         blender(dict(job, do="stills", shots=a.shots), out)
+        camera_finish(out)
         for lab in glob.glob(os.path.join(out, "*.labels.json")):
             subprocess.run([sys.executable, os.path.join(HERE, "labels.py"), lab], check=False)
         jpegs(out)
