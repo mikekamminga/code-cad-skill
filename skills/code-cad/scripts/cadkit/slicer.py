@@ -234,7 +234,13 @@ def lint_slice(rep, name, result, minutes_max=None):
 if __name__ == "__main__":
     if len(sys.argv) < 6:
         print(__doc__)
+        want = sys.argv[1] if len(sys.argv) == 2 else ""          # slicer.py X1C: only names holding that
         print("machines:", ", ".join(list_profiles("machine", "0.4 nozzle")[:40]))
+        if want:
+            for kind in ("process", "filament"):
+                print("%s: %s" % (kind, ", ".join(list_profiles(kind, want))))
+        else:
+            print("process and filament profiles: give a word from the machine's name, e.g.  slicer.py X1C")
         sys.exit(2)
     r = slice_stl(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5],
                   filaments=int(os.environ.get("FILAMENTS", "1")))

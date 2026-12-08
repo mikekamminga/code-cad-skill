@@ -28,7 +28,7 @@ OUT = JOB["out"]
 
 DEFAULT_SHOTS = [dict(name="hero", az=-38, el=24), dict(name="rear", az=142, el=22),
                  dict(name="exploded", az=-38, el=20, explode=1.0)]
-BACKDROPS = {"paper": "#d9d6d0", "warm": "#cfc6b8", "white": "#f1f0ee", "slate": "#3a3d42", "night": "#15171a",
+BACKDROPS = {"paper": "#eceae5", "warm": "#e2d9cb", "white": "#f6f5f3", "slate": "#3a3d42", "night": "#15171a",
              "sage": "#b9c2b4", "sky": "#b9c8d6"}
 
 
@@ -67,8 +67,11 @@ class Product:
             ob.data.materials.clear()
             if row["kind"] == "print":
                 spec = way.get(row["base"], way.get("*", row.get("filament", "pla")))
-                m = mats.fdm("fdm_" + name, spec, up=row["up"], bed=row["bed"], layer=SC.get("layer", 0.2),
-                             line=SC.get("line", 0.42), fallback=row["colour"])
+                look = row.get("look", {})
+                m = mats.fdm("fdm_" + name, spec, up=row["up"], bed=row["bed"], layer=look.get("layer", SC.get("layer", 0.2)),
+                             line=look.get("line", SC.get("line", 0.42)), fallback=row["colour"],
+                             plate=look.get("plate", "textured"), fuzzy=look.get("fuzzy", False),
+                             loops=look.get("loops", 2), seam=look.get("seam"), centre=row["centre"])
             else:
                 m = mats.other(way.get(row["base"], row["kind"]), "m_" + name, row["colour"])
             ob.data.materials.append(m)
@@ -80,9 +83,28 @@ class Product:
                 if n:
                     n.inputs["Pixel"].default_value = angle
 
-    def layers(self, px_mm, true=False):
-        """Draw layers no finer than about 2.4 pixels. From far away a 0.2 mm layer is under a pixel and a print
-        would look moulded, so it is drawn a whole number of times coarser. Returns that number (1: true size)."""
+    def darkness(self):
+        """Stops to open up for a dark product, 0 to 0.9: a photographer exposes a black product lighter than a
+        grey card says, or it is one black mass. From the mean colour of the printed parts that are shown."""
+        lum = []
+        for ob in self.objs.values():
+            if ob.hide_render:
+                continue
+            for m in ob.data.materials:
+                g = m.node_tree.nodes.get("FDM")
+                if g:
+                    c = g.inputs["Color"].default_value
+                    lum.append(0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2])
+        if not lum:
+            return 0.0
+        mean = sum(lum) / len(lum)
+        return min(0.9, max(0.0, 0.45 * math.log2(0.18 / max(mean, 1e-4))))
+
+    def layers(self, px_mm, true=True):
+        """Layers are drawn at their true height: where one is under a pixel the material fades the grooves into a
+        sheen along them, as the eye sees a print from far away. true=False (a shot's coarse_layers=True) draws
+        them a whole number of times coarser instead, no finer than about 2.4 pixels: readable as "printed" in a
+        small picture, but out of scale. Returns that number (1: true size)."""
         layer, line = SC.get("layer", 0.2), SC.get("line", 0.42)
         n = 1 if true else max(1, math.ceil(2.4 * px_mm / layer))
         k = 1 if true else max(1, math.ceil(2.4 * px_mm / line))
@@ -90,8 +112,8 @@ class Product:
             for m in ob.data.materials:
                 g = m.node_tree.nodes.get("FDM")
                 if g:
-                    g.inputs["Layer"].default_value = layer * n
-                    g.inputs["Line"].default_value = line * k
+                    g.inputs["Layer"].default_value = g.get("layer0", layer) * n     # each part keeps its own layer height
+                    g.inputs["Line"].default_value = g.get("line0", line) * k
                     g.inputs["Depth"].default_value = g.get("depth0", 1.0) * min(n, 4) ** 0.5
         return n
 
@@ -147,9 +169,18 @@ class Studio:
             prefs = bpy.context.preferences.addons["cycles"].preferences
             prefs.compute_device_type = "METAL" if sys.platform == "darwin" else "OPTIX"
             prefs.get_devices()
-            for d in prefs.devices:
-                d.use = True
+            gpus = [d for d in prefs.devices if d.type != "CPU"]
+            for d in prefs.devices:              # the graphics chip alone: with the processor added, every frame
+                d.use = d.type != "CPU"          # waits for the slower one (measured: 17 s against 6 s on an M3 Max)
+            if not gpus:
+                raise RuntimeError("no graphics device found")
             s.cycles.device = "GPU"
+            try:
+                s.cycles.denoising_use_gpu = True
+            except AttributeError:
+                pass
+            if os.environ.get("RENDER_DEVICE") == "cpu":
+                s.cycles.device = "CPU"
         except Exception as exc:                                    # no graphics card: slower, same picture
             print("NOTE: rendering on the processor:", exc)
         try:                                                        # keeps a filament's colour as it is
@@ -191,7 +222,7 @@ class Studio:
     def _world(self, name, strength):
         if self.env:
             exr = os.path.join(bpy.utils.resource_path("LOCAL"), "datafiles", "studiolights", "world", name + ".exr")
-            if os.path.basename(self.env.image.filepath) != name + ".exr" and os.path.exists(exr):
+            if os.path.basename(self.env.image.filepath) != os.path.basename(exr) and os.path.exists(exr):
                 self.env.image = bpy.data.images.load(exr, check_existing=True)
         self.bg.inputs[1].default_value = strength
 
@@ -209,8 +240,15 @@ class Studio:
             ob.hide_render = ob.hide_viewport = not show_props
         self.place = self.places[name]
         self.sweep.hide_render = True
-        self._world(self.place.spec["world"], self.place.spec["strength"])
-        return self.place.spec["dark"]
+        spec = self.place.spec
+        hdr = os.path.join(JOB.get("rooms") or "", "%s_2k.hdr" % spec.get("room", ""))
+        if self.env and spec.get("room") and os.path.exists(hdr):     # a photographed room: richer reflections
+            if os.path.basename(self.env.image.filepath) != os.path.basename(hdr):
+                self.env.image = bpy.data.images.load(hdr, check_existing=True)
+            self.bg.inputs[1].default_value = spec.get("room_strength", spec["strength"])
+        else:
+            self._world(spec["world"], spec["strength"])
+        return spec["dark"]
 
     def _sweep(self):
         """A paper sweep: floor, a round bend, a back wall. Drawn facing -y; turned to the camera per shot."""
@@ -290,8 +328,12 @@ class Studio:
             cam.data.dof.aperture_fstop = fstop
         return target, dist
 
-    def light(self, target, az, reach, dark=False, mood="soft", turn=0.0):
-        """Lights follow the camera round the product, like a turntable in a fixed studio."""
+    def light(self, target, az, reach, dark=False, mood="soft", turn=0.0, stops=0.0):
+        """Lights follow the camera round the product, like a turntable in a fixed studio.
+        The plain studio is exposed for the product, as with a grey card: a face in full light comes out at about
+        its own colour, so white filament keeps its surface and a mid grey stays grey. stops: lighter or darker."""
+        plain = self.place is None and mood in ("soft", "hard")
+        bpy.context.scene.view_settings.exposure = (STUDIO_STOPS if plain else 0.0) + stops
         rot = Matrix.Rotation(math.radians(az + turn), 4, "Z")
         behind = Matrix.Rotation(math.radians(az), 4, "Z")          # the sweep stays behind the subject
         r = max(reach, 1e-3)
@@ -372,6 +414,9 @@ def soft_focus(span, dist, focal):
     return max(5.6, min(22.0, n))
 
 
+STUDIO_STOPS = -1.25      # measured: before this a lit grey of 46 % came out at 71 %
+
+
 def set_for(shot):
     """The place a shot stands in: its own `set`, else the command's --set, else the project's SET. "" or "studio": none."""
     name = shot.get("set", JOB.get("set") or SC.get("set"))
@@ -395,9 +440,10 @@ def set_shot(studio, product, shot, size, reach):
         studio.frame(pts, shot.get("az", -38), shot.get("el", 24), focal, size, target=target, dist=dist,
                      fstop=soft_focus(span, dist, focal), shift=shot.get("shift", (0, 0)))
     mood = shot.get("mood", ("evening" if dark else "window") if place else "soft")
-    studio.light(target, shot.get("az", -38), max(span, reach * 0.35), dark, mood, shot.get("light_turn", 0.0))
+    studio.light(target, shot.get("az", -38), max(span, reach * 0.35), dark, mood, shot.get("light_turn", 0.0),
+                 shot.get("exposure", SC.get("exposure", 0.0)) + product.darkness())
     product.pixel((36.0 / focal) / size[0])
-    product.layers(dist * 1000.0 * (36.0 / focal) / size[0], shot.get("true_layers", False))
+    product.layers(dist * 1000.0 * (36.0 / focal) / size[0], not shot.get("coarse_layers", False))
     return target, dist
 
 
@@ -495,7 +541,7 @@ def film(studio, product, reach):
         if hard:
             state = dict(explode=cut.get("explode_start", 0.0))
             state.update(cam_of(as_shot(cut["start"]), state["explode"]))
-            product.layers(px(state), cut.get("true_layers", False))   # a hard cut may change the layer size
+            product.layers(px(state), not cut.get("coarse_layers", False))   # a hard cut may change the layer size
         a = dict(state)
         ex1 = cut.get("explode", 0.0 if cut.get("assemble") else a["explode"])
         b = dict(a)
@@ -532,9 +578,22 @@ def film(studio, product, reach):
             studio.frame([target], az, el, focal, size, target=target, dist=dist, fstop=fstop)
             turn = cut.get("light_from", a.get("turn", 0.0) if hard else 0.0)
             turn = turn + (cut.get("light_to", turn) - turn) * e
-            studio.light(target, az, a["span"] if hard else reach, dark, mood, turn)
+            studio.light(target, az, a["span"] if hard else reach, dark, mood, turn,
+                         cut.get("exposure", spec.get("exposure", SC.get("exposure", 0.0))) + product.darkness())
             product.pixel((36.0 / focal) / size[0])
             f += 1
+            if JOB.get("keep"):                                        # a timeline to play and change in Blender
+                bpy.context.view_layer.update()
+                for ob in list(product.objs.values()) + [studio.cam] + list(studio.lights.values()):
+                    ob.keyframe_insert("location", frame=f)
+                    ob.keyframe_insert("rotation_euler", frame=f)
+                for ob in product.objs.values():
+                    ob.keyframe_insert("hide_render", frame=f)
+                    ob.keyframe_insert("hide_viewport", frame=f)
+                studio.cam.data.keyframe_insert("lens", frame=f)
+                studio.cam.data.dof.keyframe_insert("focus_distance", frame=f)
+                for ob in studio.lights.values():
+                    ob.data.keyframe_insert("energy", frame=f)
             sec, left = (i + 1) / fps, (n - i - 1) / fps
             note = dict(f=f, black=0.0)
             if cut.get("fade_in"):
@@ -556,6 +615,13 @@ def film(studio, product, reach):
         state = dict(b)
         state.update(az=b["az"] + cut.get("orbit", 0.0), el=b["el"] + cut.get("rise", 0.0), dist=b["dist"] * cut.get("push", 1.0))
     json.dump(dict(fps=fps, size=size, dark=dark, finish=look, frames=notes), open(os.path.join(frames, "notes.json"), "w"))
+    if JOB.get("keep"):
+        s.frame_start, s.frame_end = 1, f
+        s.frame_set(1)
+        s.render.filepath = os.path.join(OUT, "frame_")
+        path = os.path.join(OUT, os.path.basename(frames).replace("frames_", "") + ".blend")
+        bpy.ops.wm.save_as_mainfile(filepath=path)
+        print("NOTE: timeline saved, press Space in Blender to play:", path)
     print("FILM: %d frames at %d a second -> %s" % (f, fps, frames))
 
 

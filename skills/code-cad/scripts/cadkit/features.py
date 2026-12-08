@@ -5,7 +5,9 @@ them starts out printable: a post stands on a cone, a hole lying on its side
 is a teardrop, a screw well that opens downward has its one-layer skin.
 
 Functions return a solid to add, a cutter to take away, or both (named in
-the docstring). `p` is a process profile (cadkit.process). Shapes are drawn
+the docstring). The holes for bought hardware (screw_cut, counterbore_above,
+nut_trap, nut_slot, insert_hole, magnet_pocket) use the numbers that
+cadkit.hardware draws the part from. `p` is a process profile (cadkit.process). Shapes are drawn
 as assembled with z up; where a feature only prints one way up, it says so.
 """
 
@@ -61,39 +63,103 @@ def countersink(d, head_d, length, head_angle=90.0, sink=0.4):
                                 cone_h + sink + over)])
 
 
+def _screw(size, head="cap"):
+    """A screw's numbers: a dict as given, 'pan' and 'wood' screws by their
+    diameter, the metric heads by size."""
+    if isinstance(size, dict):
+        return size
+    if head == "pan":
+        return fa.plastic_screw(size)
+    if head == "wood":
+        return fa.wood_screw(size)
+    return fa.screw(size, head)
+
+
 def screw_hole(x, y, z0, h, size, p):
     """CUTTER. A clearance hole for a screw, upright."""
-    return sh.cyl(x, y, z0, hole_d(p, float(fa.screw(size)["clear"])) / 2, h)
+    return sh.cyl(x, y, z0, hole_d(p, float(_screw(size)["clear"])) / 2, h)
 
 
-def counterbore_above(x, y, z_top, size, depth, through, p, slack=0.7):
-    """CUTTER. A well for a cap screw's head that opens UPWARD, with the
-    clearance hole below it. Prints as it is."""
-    s = fa.screw(size)
+def screw_cut(size, length, p, head="cap", pocket=0.0, slack=0.7, sink=0.4):
+    """CUTTER, drawn on the origin like the screw itself (cadkit.hardware):
+    head towards +z, thread down to z = -length; turn and place both with
+    sh.aimed(shape, to, at). size: 'M3', or a dict of the screw's numbers.
+    head 'cap', 'button', 'hex', 'pan': the clearance hole below z = 0,
+    where the head bears, and with `pocket` a well that deep above it for
+    the head (head_d + slack wide; a hex head gets a round well, add room
+    for a socket spanner yourself). A well that opens downward needs
+    counterbore_below instead.
+    head 'countersunk', 'wood': features.countersink; z = 0 is the face and
+    the head ends `sink` under it, so place the screw at -sink.
+    head 'set': the hole alone."""
+    s = _screw(size, head)
+    r = hole_d(p, float(s["clear"])) / 2
+    if head in ("countersunk", "wood"):
+        return countersink(2 * r, float(s["head_d"]), length, float(s.get("head_angle", 90.0)), sink)
+    hole = sh.cyl(0, 0, -length, r, length + 0.01)
+    if pocket <= 0 or "head_d" not in s:
+        return hole
+    return sh.fuse_all([hole, sh.cyl(0, 0, 0, (float(s["head_d"]) + slack) / 2, pocket)])
+
+
+def counterbore_above(x, y, z_top, size, depth, through, p, slack=0.7, head="cap"):
+    """CUTTER. A well for a screw's head that opens UPWARD, with the
+    clearance hole below it. Prints as it is. head: 'cap', 'button', 'hex',
+    'pan' (fasteners.screw)."""
+    s = _screw(size, head)
     return sh.fuse_all([
         sh.cyl(x, y, z_top - depth, (float(s["head_d"]) + slack) / 2, depth + 0.01),
         sh.cyl(x, y, z_top - depth - through, hole_d(p, float(s["clear"])) / 2, through + 0.01)])
 
 
-def counterbore_below(x, y, z_bottom, size, depth, through, p, slack=0.7):
+def counterbore_below(x, y, z_bottom, size, depth, through, p, slack=0.7, head="cap"):
     """CUTTER. A well for a screw's head that opens DOWNWARD (the screw goes
     in from below). Its ceiling would be a ring hanging in the air, so one
     layer of plastic is left across the screw hole: the ceiling is then a
     plain bridge, and the screw pushes through the skin the first time."""
-    s = fa.screw(size)
+    s = _screw(size, head)
     skin = float(p["layer"])
     return sh.fuse_all([
         sh.cyl(x, y, z_bottom - 0.01, (float(s["head_d"]) + slack) / 2, depth + 0.01),
         sh.cyl(x, y, z_bottom + depth + skin, hole_d(p, float(s["clear"])) / 2, through)])
 
 
-def nut_trap(x, y, z0, size, p, depth=None, fit="snug"):
-    """CUTTER. A hexagonal pocket that holds a nut against turning, opening
-    upward from z0 - depth to z0. Two of its flats face +y and -y."""
-    s = fa.screw(size)
-    af = float(s["nut_af"]) + 2 * float(p["clearance_" + fit])
-    depth = float(s["nut_h"]) + float(p["layer"]) if depth is None else depth
+def nut_trap(x, y, z0, size, p, depth=None, fit="snug", kind="hex"):
+    """CUTTER. A pocket that holds a nut against turning, opening upward
+    from z0 - depth to z0: a hexagon with two flats facing +y and -y, or a
+    square for kind='square'. kind: 'hex', 'thin', 'nyloc', 'square'
+    (fasteners.nut); depth defaults to the nut's height and one layer."""
+    n = fa.nut(size, kind)
+    af = float(n["af"]) + 2 * float(p["clearance_" + fit])
+    depth = float(n["h"]) + float(p["layer"]) if depth is None else depth
+    if kind == "square":
+        return sh.cbox(x, y, z0 - depth, af, af, depth + 0.01)
     return sh.hexagon(x, y, z0 - depth, af, depth + 0.01)
+
+
+def nut_slot(x, y, z0, size, p, reach, kind="square", fit="snug", to="+x"):
+    """CUTTER. A slot a nut is slid into from the side and then cannot turn:
+    the nut ends up centred on (x, y) with its underside on z0, and the slot
+    runs on `reach` from there to the side `to` ('+x', '-x', '+y', '-y'),
+    where it must break out of the part. As wide as the nut's flats and the
+    fit; as high as the nut, the fit and up to a layer (its ceiling is a
+    bridge as wide as the nut). A hex nut lies with its flats along the
+    slot. Add the screw's hole yourself (screw_hole)."""
+    n = fa.nut(size, kind)
+    c = float(p["clearance_" + fit])
+    w = float(n["af"]) + 2 * c
+    back = (float(n["af"]) / (2.0 if kind == "square" else math.sqrt(3.0))) + c
+    slot = sh.box(-back, -w / 2, z0, back + reach, w, layers(p, float(n["h"]) + c))
+    turn = {"+x": 0, "+y": 90, "-x": 180, "-y": 270}[to]
+    return sh.moved(sh.rotated(slot, "z", turn) if turn else slot, x, y)
+
+
+def magnet_pocket(x, y, z_open, d, h, p, fit="snug", down=True, extra=0.2):
+    """CUTTER. A blind pocket for a disc magnet d across and h thick, pressed
+    or glued in from the face at z_open; `extra` deeper than the magnet so
+    that it ends under the face."""
+    r, depth = hole_d(p, d + 2 * float(p["clearance_" + fit])) / 2, h + extra
+    return sh.cyl(x, y, z_open - depth if down else z_open - 0.01, r, depth + 0.01)
 
 
 # --- holes lying on their side -----------------------------------------------

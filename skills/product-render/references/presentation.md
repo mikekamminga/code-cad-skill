@@ -4,19 +4,43 @@ A plain Python file beside `model.py`. All of it is optional; without it you get
 
 | Name | What it is |
 | --- | --- |
-| `FILAMENT` | `{part: "finish:colour"}` for printed parts; `"*"` for the rest. Finish alone keeps the CAD colour |
+| `FILAMENT` | `{part: "finish:colour"}` for printed parts; `"*"` for the rest. Finish alone keeps the CAD colour. A real spool: `"bambu:PLA Matte/Charcoal"` (every Bambu Lab type and colour as Bambu Studio lists them; `render.py filaments . PLA Matte` prints the names) |
+| `EXPOSURE` | Stops lighter (+) or darker (-) than the studio's own exposure, for every shot; `exposure=` on a shot or a film cut for one. 0 shows a fully lit face at about its filament's own colour |
+| `FLOOR` | Height of the studio floor, mm. Default: under the lowest thing shown, stand-ins included |
+| `PRINT_LOOK` | `{part or "*": dict(layer=0.2, line=0.42, plate="textured", fuzzy=False, loops=2, seam=None)}`: how each part was sliced, see "How it was printed". The same keys in the project's `PRINT[part]` are read too |
 | `COLOURWAYS` | `{name: {part: "finish:colour", ..., "backdrop": name}}`: other colour schemes, chosen with `--colourway` or per shot |
 | `BACKDROP` | `paper`, `warm`, `white`, `slate`, `night`, `sage`, `sky` or a hex colour |
-| `KINDS` | `{name: kind}` for what is not printed: `steel_black` (default for hardware), `steel_zinc`, `steel_brushed`, `stone`, `rubber`, `handle`, `plain` |
+| `KINDS` | `{name: kind}` for what is not printed: `steel_black` (default for hardware; `brass` for parts named insert), `steel_zinc`, `steel_brushed`, `brass`, `stone`, `rubber`, `handle`, `glass_black`, `plain` (the part's colour from the project's `COLOURS`, matte paint), `plain:#b08d57` (the same in a colour of your own), `pei_plate` (a printer's textured gold build plate, for a stand-in the prints lie on) |
 | `SKIP` | Names left out of every picture (default `["counter"]`) |
 | `PRINT_UP(L)` | `{part: (x, y, z)}`: the print direction, as assembled, of parts drawn tilted. Others follow `PRINT[part]["bed_face"]` |
 | `STAND_INS(L)` | `{name: shape}`: better-looking stand-ins. `knife_1`, `knife_2` replace the model's `knife` and go on in its step |
+| `EXPLODE_CLEAR` | `True` (default): any part that would land inside another in the exploded view is moved further out along its own direction, and the export says which. `False` keeps your numbers as they are |
 | `EXPLODE` or `EXPLODE(L)` | `{part: (dx, dy, dz)}` in mm. Without it each part moves back out the way it went on, one `EXPLODE_GAP` (default 0.3 of the largest size) further for every assembly step, so the first step stays put |
 | `LAYER`, `LINE` | Layer height and line width in mm (0.2, 0.42) |
 | `SET`, `PROPS`, `FINISH` | A place to stand it in, things beside it, what the camera adds: see "A place to stand" |
 | `SHOTS` | The stills, see below |
 | `FILM`, `FILMS` | The walk-through film; named films such as a promo: see "Film" |
 | `MOTION(L)` | `{name: dict(...)}`: how the thing moves in use, see below |
+
+Keys of `FILAMENT`, `PRINT_LOOK`, `PRINT_UP` and `KINDS` are a part's base name: `chip_1`, `chip_2` are both `chip`. `PRINT_UP` moves the bed face with it: a part turned over for a picture needs `PRINT_UP` pointing the other way to show its plate side.
+
+A second arrangement of the same project (parts turned over, another profile) is made with the project's own switches, which pass through: `SET="FLIP=1" render.py stills DIR shot --out DIR/out/render/flipped`. `--out` is relative to where you run the command. A new `--out` folder is exported first on its own; after changing the model or presentation.py, run `export` again with the same `SET` and `--out`.
+
+## How it was printed
+
+| Key | Meaning |
+| --- | --- |
+| `layer`, `line` | Layer height and line width of this part, mm. 0.2 and 0.42 are a 0.4 mm nozzle's usual; 0.24 or 0.28 for a draft part |
+| `plate` | What the bed face shows: `"textured"` (a textured PEI plate: fine pebbles, matte, a faint sparkle) or `"smooth"` (flat and glossy, the first layer's lines just visible) |
+| `fuzzy` | `True`: fuzzy skin on the walls. The layers disappear in a fine random pebble; top and bed faces stay as they are |
+| `loops` | Wall loops drawn round the edge of top faces and round holes, before the straight fill begins (2). 0 for none |
+| `seam` | Where each layer starts: `"+x"`, `"-y"` ... or a vector, the side of the part the seam is on. `None` (default) draws none, as a slicer hides it in a corner. One straight seam per part: on a part with many walls facing that side it shows on each |
+
+## Stand-ins
+
+`presentation.py` may import the skill's `standins`: `chef_knife(blade_len, blade_w, blade_t)` gives `(blade, handle)`, `whetstone(length, width, height)` a bench stone and `phone(length, width, thick)` gives `(body, screen)`, each lying on z = 0 to move into place. Return them from `STAND_INS(L)` and name their materials in `KINDS` (`steel_brushed`, `handle`, `stone`, `steel_black`, `glass_black`). There is no hand: one drawn in CAD looks worse than none.
+
+Screws, nuts and inserts come from the project's own `hardware()`; with the code-cad hardware library they arrive with sockets and chamfers. `KINDS` for them: `steel`, `steel_black`, `brass`.
 
 ## Shots
 
@@ -36,7 +60,7 @@ dict(name="clamp", az=-72, el=10, focal=105, parts=["knob", "pad"], margin=2.0, 
 | `hide` | Parts left out of this shot |
 | `mood` | `soft` (default) or `hard`: a small key light that rakes across layer lines; `drama`: low key, for a dark backdrop. In a set the default is `window` (daylight from the side) or, in a dark set, `evening` (one warm lamp) |
 | `light_turn` | Degrees to turn the lights round the subject when it sits in its own shadow |
-| `colourway`, `backdrop`, `set`, `props`, `finish`, `size`, `samples`, `true_layers` | Per-shot overrides. `set="studio"` keeps a shot on the paper sweep when the project has a `SET` |
+| `colourway`, `backdrop`, `set`, `props`, `finish`, `size`, `samples`, `coarse_layers` | Per-shot overrides. `set="studio"` keeps a shot on the paper sweep when the project has a `SET` |
 | `labels`, `title` | `labels=[dict(part="knob", text="Clamp knob", note="one line more")]`; `at=(x, y, z)` in place of `part` for an exact point; `side="left"` to force a side |
 
 ## A place to stand: sets, props, camera finish
@@ -58,7 +82,7 @@ FINISH = "soft"        # what the camera adds: clean (nothing), soft, film (more
 | `walnut` | dark walnut staves | charcoal plaster | one warm lamp, evening |
 | `slate` | honed black stone | near-black plaster | one warm lamp, evening |
 
-Everything is made from nothing in `bl_set.py`: no texture files to find. A shot or a film may name its own `set`, `props=False`, `finish`. In a set a shot without `fstop` gets one worked out from its size. A whole-product shot wants a low camera (`el` 12 to 16) so the wall shows, and f/8 to f/11; a close-up wants f/5.6. Put props where they do not touch the product from any shot you use: look at the plan of the part boxes in `scene.json`. The picture as rendered is kept in `raw/`; the finish is put on a copy.
+Worktops, walls and props are made from nothing in `bl_set.py`: no texture files to find. The room that lights the set and shows in metal is a photograph all round (an HDRI) from Poly Haven, CC0, fetched once into `~/.cache/code-cad/rooms`; without a network (or with `RENDER_OFFLINE=1`) the small room that ships with Blender is used. A shot or a film may name its own `set`, `props=False`, `finish`. In a set a shot without `fstop` gets one worked out from its size. A whole-product shot wants a low camera (`el` 12 to 16) so the wall shows, and f/8 to f/11; a close-up wants f/5.6. Put props where they do not touch the product from any shot you use: look at the plan of the part boxes in `scene.json`. The picture as rendered is kept in `raw/`; the finish is put on a copy.
 
 ## Film
 
@@ -96,7 +120,7 @@ FILMS = {"promo": dict(backdrop="night", floor="gloss", fps=24, cuts=[
 | `explode`, `explode_start`, `assemble` | Where the parts end up; where they start after a hard cut; put them on step by step |
 | `motion`, `cycles` | Play a movement |
 | `light_from`, `light_to` | Degrees the lights turn round the subject during the cut: light sweeping over layer lines |
-| `mood`, `fstop`, `hide`, `true_layers` | As for a shot |
+| `mood`, `fstop`, `hide`, `coarse_layers` | As for a shot |
 | `caption`, `sub`, `title`, `caption_side` | Words on the picture. `\n` breaks a line; `title=True` is large and centred; side `top`, `bottom` or `middle` |
 | `fade_in`, `fade_out` | Seconds from or to black |
 

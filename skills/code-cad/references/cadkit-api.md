@@ -58,9 +58,12 @@ Ready-made features that are already drawn for printing.
 - `insert_hole(x, y, z_open, ins, p, down=True)` CUTTER. The blind hole for a heat-set insert, straight and without a chamfer, one mm deeper than the insert. z_open is the face the insert is melted in from; down=True means the hole runs downward from it.
 - `countersink(d, head_d, length, head_angle=90.0, sink=0.4)` CUTTER, drawn on the origin: the hole for a countersunk screw whose head faces +z. One cone, `sink` deeper than the head needs (so the head ends up just under the face; a straight recess instead would be a roof in the air when the hole lies on its side), and the hole for the thread down to z = -length. Turn it and put it in place with sh.aimed(cutter, to, at): `to` is the side the head faces, `at` the point where the hole meets the face. A 90 degree cone lying on its side is a 45 degree roof and prints without support.
 - `screw_hole(x, y, z0, h, size, p)` CUTTER. A clearance hole for a screw, upright.
-- `counterbore_above(x, y, z_top, size, depth, through, p, slack=0.7)` CUTTER. A well for a cap screw's head that opens UPWARD, with the clearance hole below it. Prints as it is.
-- `counterbore_below(x, y, z_bottom, size, depth, through, p, slack=0.7)` CUTTER. A well for a screw's head that opens DOWNWARD (the screw goes in from below). Its ceiling would be a ring hanging in the air, so one layer of plastic is left across the screw hole: the ceiling is then a plain bridge, and the screw pushes through the skin the first time.
-- `nut_trap(x, y, z0, size, p, depth=None, fit='snug')` CUTTER. A hexagonal pocket that holds a nut against turning, opening upward from z0 - depth to z0. Two of its flats face +y and -y.
+- `screw_cut(size, length, p, head='cap', pocket=0.0, slack=0.7, sink=0.4)` CUTTER, drawn on the origin like the screw itself (cadkit.hardware): head towards +z, thread down to z = -length; turn and place both with sh.aimed(shape, to, at). size: 'M3', or a dict of the screw's numbers. head 'cap', 'button', 'hex', 'pan': the clearance hole below z = 0, where the head bears, and with `pocket` a well that deep above it for the head (head_d + slack wide; a hex head gets a round well, add room for a socket spanner yourself). A well that opens downward needs counterbore_below instead. head 'countersunk', 'wood': features.countersink; z = 0 is the face and the head ends `sink` under it, so place the screw at -sink. head 'set': the hole alone.
+- `counterbore_above(x, y, z_top, size, depth, through, p, slack=0.7, head='cap')` CUTTER. A well for a screw's head that opens UPWARD, with the clearance hole below it. Prints as it is. head: 'cap', 'button', 'hex', 'pan' (fasteners.screw).
+- `counterbore_below(x, y, z_bottom, size, depth, through, p, slack=0.7, head='cap')` CUTTER. A well for a screw's head that opens DOWNWARD (the screw goes in from below). Its ceiling would be a ring hanging in the air, so one layer of plastic is left across the screw hole: the ceiling is then a plain bridge, and the screw pushes through the skin the first time.
+- `nut_trap(x, y, z0, size, p, depth=None, fit='snug', kind='hex')` CUTTER. A pocket that holds a nut against turning, opening upward from z0 - depth to z0: a hexagon with two flats facing +y and -y, or a square for kind='square'. kind: 'hex', 'thin', 'nyloc', 'square' (fasteners.nut); depth defaults to the nut's height and one layer.
+- `nut_slot(x, y, z0, size, p, reach, kind='square', fit='snug', to='+x')` CUTTER. A slot a nut is slid into from the side and then cannot turn: the nut ends up centred on (x, y) with its underside on z0, and the slot runs on `reach` from there to the side `to` ('+x', '-x', '+y', '-y'), where it must break out of the part. As wide as the nut's flats and the fit; as high as the nut, the fit and up to a layer (its ceiling is a bridge as wide as the nut). A hex nut lies with its flats along the slot. Add the screw's hole yourself (screw_hole).
+- `magnet_pocket(x, y, z_open, d, h, p, fit='snug', down=True, extra=0.2)` CUTTER. A blind pocket for a disc magnet d across and h thick, pressed or glued in from the face at z_open; `extra` deeper than the magnet so that it ends under the face.
 - `teardrop_y(x, y0, z, d, length, flat=None)` CUTTER. A hole of diameter d along +y that prints without support: a circle with a 45 degree roof. flat=True cuts the tip off at the height of the circle (a short bridge, 0.41 d wide); the default does that from d = 6 up. The tip points to +z: the part must be printed that way up.
 - `teardrop_x(x0, y, z, d, length, flat=None)` CUTTER. As teardrop_y, along +x.
 - `arch_y(x, y0, z0, w, h, length)` CUTTER. A window along +y with upright sides and a 45 degree pointed roof: for a wide opening in an upright wall (a plain rectangle's top would be a bridge as long as the window is wide). w wide, h high at the sides.
@@ -74,15 +77,61 @@ Ready-made features that are already drawn for printing.
 
 `from cadkit import fasteners as fa`
 
-Screws, nuts and heat-set inserts as data.
+Screws, nuts, washers, heat-set inserts and bearings as data.
 
-- table `SCREWS`: keys: M2, M2.5, M3, M4, M5, M6
+- table `SIZES`: M2, M2.5, M3, M4, M5, M6, M8
+- table `NUTS`: keys: hex, thin, nyloc, square
+- table `HEADS`: keys: cap, button, countersunk, hex, set
+- table `SCREWS`
+- table `WASHERS`: keys: plain, large
+- table `BEARINGS`
+- table `DOWEL_CHAMFERS`
 - table `INSERTS`: keys: cnc_kitchen, ruthex, generic
 - table `WOOD_SCREWS`
+- table `PLASTIC_SCREWS`
 
 - `wood_screw(size)` A countersunk wood screw by its diameter ('4', '4.5'): d, clear, head_d, head_angle. All but d are assumed: measure your screws.
-- `screw(size)` The sizes of a metric cap screw: d, clear (hole it passes), head_d, head_h, key, nut_af, nut_h, pitch.
+- `plastic_screw(size)` A pan-head self-tapping screw for plastic by its diameter ('2.2', '3'): d, clear, pilot (the hole it cuts its thread in), head_d, head_h. All but d are assumed: measure your screws.
+- `screw(size, head='cap')` The sizes of a metric screw ('M2' to 'M8'): d, clear (hole it passes), pitch, nut_af, nut_h, and its head: head_d, head_h, key, key_t (depth of the socket). head: 'cap' (ISO 4762), 'button' (ISO 7380), 'countersunk' (ISO 10642; also head_d_min, head_angle), 'hex' (ISO 4017; af and no key), 'set' (ISO 4026, no head).
+- `nut(size, kind='hex')` A nut's numbers: d (thread), af (across flats), h (height). kind: 'hex' (ISO 4032), 'thin' (ISO 4035), 'nyloc' (DIN 985), 'square' (DIN 562).
+- `washer(size, kind='plain')` A washer's numbers: d_in, d_out, t. kind: 'plain' (ISO 7089) or 'large' (DIN 9021, a penny washer).
+- `bearing(name)` A ball bearing's numbers by its name ('608', '625', '623'): d (bore), od, w (width), r (corner radius).
 - `insert(size, brand='generic', length=None)` An insert's numbers, with `length` and `depth` (the blind hole: length + 1) filled in.
+
+## hardware
+
+`from cadkit import hardware as hw`
+
+Bought hardware as shapes: screws, nuts, washers, heat-set inserts, bearings, magnets, springs, pins and feet, from the numbers in cadkit.fasteners, so that nobody draws an M3 screw again. Each function returns one solid, upright on the origin: a screw's head faces +z and its thread runs down -z from z = 0, a nut or washer stands on z = 0, an insert hangs below it. Turn and place one with sh.aimed(shape, to, at). DETAIL chooses between "check" (the default: plain solids, the true envelope, for the checks) and "render" (sockets, chamfers, knurls, for pictures); set CADKIT_DETAIL=render, or hardware.DETAIL, or pass detail= to one call.
+
+- table `DETAIL`
+- table `LEVELS`: check, render
+- table `SCREWS`: keys: cap, button, countersunk, hex, set, pan, wood
+- table `NUTS`: keys: hex, thin, nyloc, square
+
+- `cap_screw(size, length, detail=None)` Socket head cap screw (ISO 4762). z = 0 under the head; `length` of thread below it.
+- `button_screw(size, length, detail=None)` Button head socket screw (ISO 7380). z = 0 under the head.
+- `countersunk_screw(size, length, detail=None)` Countersunk socket screw (ISO 10642). z = 0 is the TOP of the head, which lies flush; `length` is measured from there, as these are sold. In a features.countersink hole the head sits `sink` below the face.
+- `hex_screw(size, length, detail=None)` Hexagon head screw (ISO 4017). z = 0 under the head; two flats face +y and -y.
+- `set_screw(size, length, detail=None)` Set screw, or grub screw (ISO 4026, flat point). No head: z = 0 is the end with the socket, and the screw runs down to -length.
+- `pan_screw(size, length, detail=None)` Pan head self-tapping screw for plastic, by its diameter ('3', '2.2'; fasteners.plastic_screw). z = 0 under the head. Its numbers are assumed: measure the screws.
+- `wood_screw(size, length, detail=None)` Countersunk wood screw, by its diameter ('4', '4.5'; fasteners.wood_screw). z = 0 is the top of the head; `length` from there. Its head is assumed: measure the screws.
+- `screw(size, length, head='cap', detail=None)` Any of the screws by the name of its head: 'cap', 'button', 'countersunk', 'hex', 'set', 'pan', 'wood'.
+- `hex_nut(size, detail=None, kind='hex')` Hexagon nut (ISO 4032). Stands on z = 0; two flats face +y and -y.
+- `thin_nut(size, detail=None)` Thin hexagon nut, a jam nut (ISO 4035).
+- `nyloc_nut(size, detail=None)` Self-locking nut with a nylon ring (DIN 985). The round collar with the ring is at the top (+z); the screw enters from below.
+- `square_nut(size, detail=None)` Thin square nut (DIN 562), the one that slides into a printed slot. Sides face x and y.
+- `nut(size, kind='hex', detail=None)` Any of the nuts by its kind: 'hex', 'thin', 'nyloc', 'square'.
+- `washer(size, kind='plain', detail=None)` Plain washer (ISO 7089), or kind='large' (see large_washer). Stands on z = 0.
+- `large_washer(size, detail=None)` Large washer, a penny washer (DIN 9021, the large series of ISO 7093): spreads a screw's load over soft plastic.
+- `heat_insert(size, brand='generic', length=None, detail=None)` Heat-set insert. size: 'M3' with a brand of fasteners.INSERTS, or the dict fasteners.insert() gave. Hangs below z = 0, the face it is melted in from (features.insert_hole's z_open). The look ("render") has two knurled bands, a groove and the narrow end that finds the hole; only the largest diameter and the length are the maker's numbers.
+- `magnet(d, h, detail=None)` Disc magnet, d across and h thick. Stands on z = 0.
+- `bearing(name, detail=None)` Deep groove ball bearing by its name ('608', '625', '623'; fasteners.BEARINGS) or a dict of d, od, w. Lies on z = 0, axis along z.
+- `spring(od, length, wire=None, coils=None, detail=None)` Compression spring, od across and `length` long as it sits. "check" is the tube it fills (the room to leave for it); "render" is the coiled wire inside that tube. wire: its thickness (default od / 8).
+- `dowel_pin(d, length, detail=None)` Parallel dowel pin (ISO 2338), d across. Stands on z = 0.
+- `rubber_foot(d, h, detail=None)` Stick-on rubber foot, d across and h high. z = 0 is the sticky face; turn it over (sh.aimed(foot, "-z", at)) to put it under a part.
+- `every(sizes=None)` [(name, function of detail)] for every part in every size, for the tests and the picture of the library (tests/test_hardware.py).
+- `sheet(path, size='M5', cols=6)` Write a picture with one of each part at "render" detail (screws and nuts in `size`), to see that the library draws what it says.
 
 ## process
 
@@ -258,7 +307,8 @@ Pictures without a window (matplotlib inside freecadcmd), and files.
 - `picture(panels, path, cols=2, size=(6.4, 5.6), dpi=110, note=None, plain_axes=False)` Write one PNG with a panel per view. panels: [(title, items, elevation, azimuth)]. note: text for the second title line in place of the size of everything drawn. plain_axes: draw the axis mark in dark grey (where red already means something).
 - `coloured(shapes, colours, skip=(), context=())` [(shape, colour)] from {name: shape}; a colour is found by the longest key of `colours` the name starts with. Names starting with an entry of `context` (a wall, the thing carried) are drawn pale, so the design stands out.
 - `cut_open(shapes, axis='x', at=0.0, keep='-')` {name: shape} with one half cut away, for a look inside. keep='-' keeps the side below `at` on that axis.
-- `exploded(shapes, steps, gap=30.0)` {name: shape} with every assembly step's parts drawn back against the direction they go on in; later steps further out. Made from the same Step list as the checks.
+- `spread(shapes, moves, order, tries=60)` Lengthen the moves of an exploded view until no moved part shares space with another.
+- `exploded(shapes, steps, gap=30.0)` {name: shape} with every assembly step's parts drawn back against the direction they go on in; later steps further out, and further still where a part would otherwise land inside another. Made from the same Step list as the checks.
 - `print_item(shape_on_bed, overhang_deg=45.0, colour=GREY)` A part as it lies on the bed with its printing problems painted on: red needs support, amber is a flat ceiling (a bridge), blue lies on the bed. Returns an item for picture().
 - `standard_views(shapes, colours, path, title='', steps=None, cut_axis='x', cut_at=0.0, printed=None, context=())` The pictures every build makes: front and rear, cut open, exploded. printed: names of the printed parts; the title then gives their size and not that of everything drawn. context: names drawn pale (see coloured). cut_axis, cut_at: the plane of the cut-open view; pick one that goes through what matters.
 - `print_views(parts, print_table, process, path, cols=4)` One panel per printed part as it lies on the bed, seen from below at an angle so the faces that matter show. Red: needs support. Amber: bridge. Blue: on the bed.

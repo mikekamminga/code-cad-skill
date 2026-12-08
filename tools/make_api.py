@@ -11,10 +11,10 @@ import os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KIT = os.path.join(ROOT, "skills", "code-cad", "scripts", "cadkit")
 OUT = os.path.join(ROOT, "skills", "code-cad", "references", "cadkit-api.md")
-ORDER = ["shapes", "features", "fasteners", "process", "params", "library", "assembly", "checks", "strength",
+ORDER = ["shapes", "features", "fasteners", "hardware", "process", "params", "library", "assembly", "checks", "strength",
          "stack", "report", "baseline", "render", "review", "slicer", "bom", "coupons"]
 IMPORT = dict(shapes="from cadkit import shapes as sh", features="from cadkit import features as ft",
-              fasteners="from cadkit import fasteners as fa")
+              fasteners="from cadkit import fasteners as fa", hardware="from cadkit import hardware as hw")
 
 
 def first(doc):

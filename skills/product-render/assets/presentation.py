@@ -7,6 +7,8 @@ ACCENT = []                  # the parts a hand touches: knobs, clips, levers
 
 FILAMENT = dict({p: "pla_matte:graphite" for p in BODY}, **{p: "pla:orange" for p in ACCENT})
 FILAMENT["*"] = "pla_matte:graphite"
+# a real spool instead: "bambu:PLA Matte/Charcoal"  (render.py filaments DIR PLA Matte lists the names)
+# PRINT_LOOK = {"*": dict(layer=0.2, line=0.42, plate="textured"), "lid": dict(fuzzy=True)}   # how each part was sliced
 BACKDROP = "paper"
 COLOURWAYS = {
     "bone": {"*": "pla_matte:bone", "backdrop": "slate"},

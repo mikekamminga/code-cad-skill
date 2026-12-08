@@ -35,7 +35,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(HERE)
-NOISE = re.compile(r"%\)|Statistics on Transfer|\*{6}|WorkSession|Transfer Mode|Transferring Shape|"
+NOISE = re.compile(r"^OCCT:|Write\s+Done|\(\d+ ents\)|%\)|Statistics on Transfer|\*{6}|WorkSession|Transfer Mode|Transferring Shape|"
                    r"^saving|^Recompute|Step File Name|^FreeCAD \d|FreeCAD contributors|"
                    r"free and open-source|^\s*$")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -76,14 +76,15 @@ def build(folder, script="build.py", env=None, quiet=False, lines=None):
     exe = freecad()
     if not exe:
         print("RESULT: FreeCAD's command line (freecadcmd) was not found: FAILED\n"
-              "  Install FreeCAD (tested with 1.1), or set FREECADCMD=/path/to/freecadcmd")
+              "  Install FreeCAD (tested with 1.1 and 26.3), or set FREECADCMD=/path/to/freecadcmd")
         return 2
     path = os.path.join(folder, script)
     if not os.path.exists(path):
         print("RESULT: no %s in %s: FAILED" % (script, folder))
         return 2
-    p = subprocess.Popen([exe, path], cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                         text=True, errors="replace", env=dict(os.environ, **(env or {})))
+    launch = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fc_launch.py")   # see there for why
+    p = subprocess.Popen([exe, launch], cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         text=True, errors="replace", env=dict(os.environ, CAD_SCRIPT=os.path.abspath(path), **(env or {})))
     result = None
     for line in p.stdout:
         line = ANSI.sub("", line.rstrip("\n"))
@@ -100,6 +101,9 @@ def build(folder, script="build.py", env=None, quiet=False, lines=None):
         print(stale(folder))
     if result is None:
         result = "RESULT: the script ended without a RESULT line (it crashed or was stopped): FAILED"
+        if p.returncode in (-9, 137) and sys.platform == "darwin":
+            result += ("\n  macOS stopped FreeCAD itself. After installing or updating FreeCAD, open the app once "
+                       "from Finder and allow it; then build again.")
         if lines is not None:
             lines.append(result)
         if not quiet:

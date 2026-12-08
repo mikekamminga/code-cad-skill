@@ -19,11 +19,12 @@ BEVEL_SAMPLES = 6
 # filament finishes: what the plastic does with light
 FINISH = {
     "pla":       dict(rough=0.36, coat=0.12, aniso=0.55, sss=0.05, metal=0.0, sheen=0.0, depth=1.0),
-    "pla_matte": dict(rough=0.60, coat=0.00, aniso=0.30, sss=0.03, metal=0.0, sheen=0.06, depth=0.9),
+    # matte filament is filled with fine powder: its skin scatters, it barely mirrors the room, so black stays black
+    "pla_matte": dict(rough=0.66, coat=0.00, aniso=0.25, sss=0.02, metal=0.0, sheen=0.0, depth=0.9, spec=0.22),
     "pla_silk":  dict(rough=0.22, coat=0.35, aniso=0.80, sss=0.00, metal=0.45, sheen=0.0, depth=1.0),
     "petg":      dict(rough=0.20, coat=0.40, aniso=0.60, sss=0.12, metal=0.0, sheen=0.0, depth=1.1),
     "abs":       dict(rough=0.45, coat=0.05, aniso=0.45, sss=0.02, metal=0.0, sheen=0.1, depth=0.9),
-    "pla_cf":    dict(rough=0.72, coat=0.00, aniso=0.20, sss=0.00, metal=0.0, sheen=0.1, depth=0.7),
+    "pla_cf":    dict(rough=0.72, coat=0.00, aniso=0.20, sss=0.00, metal=0.0, sheen=0.03, depth=0.7, spec=0.25),
 }
 # filament colours, sRGB hex. Near the common spool colours; not measured from a spool.
 COLOUR = {
@@ -44,11 +45,34 @@ def linear(c):
     return tuple(((v / 12.92) if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for v in c[:3]) + (1.0,)
 
 
+BAMBU_FINISH = (("matte", "pla_matte"), ("silk", "pla_silk"), ("metal", "pla_silk"), ("-cf", "pla_cf"), ("-gf", "pla_cf"),
+                ("petg", "petg"), ("pc", "petg"), ("translucent", "petg"), ("abs", "abs"), ("asa", "abs"), ("tpu", "abs"))
+
+
+def bambu(kind, colour):
+    """(finish name, hex) of a Bambu Lab filament as Bambu Studio lists it: bambu("PLA Matte", "Charcoal")."""
+    from bambu import BAMBU
+    kinds = {k.lower(): k for k in BAMBU}
+    k = kinds.get(kind.strip().lower())
+    if k is None:
+        raise SystemExit("no Bambu filament type %r; there are: %s" % (kind, ", ".join(sorted(BAMBU))))
+    c = BAMBU[k].get(colour.strip().lower())
+    if c is None:
+        raise SystemExit("no %s colour %r; there are: %s" % (k, colour, ", ".join(sorted(BAMBU[k]))))
+    return next((f for key, f in BAMBU_FINISH if key in k.lower()), "pla"), c
+
+
 def filament(spec, fallback=(0.7, 0.7, 0.7)):
-    """'pla_matte:graphite', 'petg:#11aa55' or 'pla' -> (finish dict, linear colour)."""
+    """"finish:colour" (pla_matte:graphite, petg:#11aa55) or a real spool, "bambu:PLA Matte/Charcoal"
+    -> (finish dict, linear colour)."""
     name, _, col = (spec or "pla").partition(":")
+    if name == "bambu":
+        kind, _, colour = col.partition("/")
+        name, col = bambu(kind, colour)
     fin = FINISH.get(name, FINISH["pla"])
-    return fin, linear(COLOUR.get(col, col) if col else fallback)
+    rgb = linear(COLOUR.get(col, col) if col else fallback)
+    # no plastic is as black as #000000 or as white as #ffffff: a maker's swatch is, a print is not
+    return fin, tuple(min(0.82, max(0.016, v)) for v in rgb[:3]) + (1.0,)
 
 
 class B:
@@ -113,7 +137,13 @@ INPUTS = [("Color", "NodeSocketColor", (0.5, 0.5, 0.5, 1)), ("Up", "NodeSocketVe
           ("Line", "NodeSocketFloat", 0.42), ("Bed", "NodeSocketFloat", 0.0), ("Roughness", "NodeSocketFloat", 0.4),
           ("Coat", "NodeSocketFloat", 0.1), ("Anisotropy", "NodeSocketFloat", 0.5), ("Subsurface", "NodeSocketFloat", 0.05),
           ("Metallic", "NodeSocketFloat", 0.0), ("Sheen", "NodeSocketFloat", 0.0), ("Depth", "NodeSocketFloat", 1.0),
-          ("Pixel", "NodeSocketFloat", 0.0), ("Edge", "NodeSocketFloat", 0.25)]
+          ("Pixel", "NodeSocketFloat", 0.0), ("Edge", "NodeSocketFloat", 0.25),
+          ("Plate", "NodeSocketFloat", 0.0),       # the bed face: 0 textured PEI, 1 smooth plate
+          ("Fuzzy", "NodeSocketFloat", 0.0),       # fuzzy skin on the walls, 0 or 1
+          ("Loops", "NodeSocketFloat", 0.0),       # wall loops drawn round the edge of top faces (0: none)
+          ("Seam", "NodeSocketFloat", 0.0), ("Seam Dir", "NodeSocketVector", (0, 1, 0)),
+          ("Centre", "NodeSocketVector", (0, 0, 0)),
+          ("Specular", "NodeSocketFloat", 0.5)]    # how much of the room the surface mirrors (0.5: plain plastic)
 
 
 def fdm_group():
@@ -159,21 +189,48 @@ def fdm_group():
     wander.inputs["Scale"].default_value, wander.inputs["Detail"].default_value = 0.35, 3.0
     h_wall = b.m("ADD", b.m("MULTIPLY", b.bead(u), b.m("MULTIPLY_ADD", rnd, 0.35, 0.8)),
                  b.m("MULTIPLY", wander.outputs[0], 0.9))
+    # fuzzy skin: the nozzle jitters sideways, so the wall is a fine random pebble and the layers disappear in it
+    fz = b.node("ShaderNodeTexNoise", noise_dimensions="3D")
+    b.put(fz.inputs["Vector"], pos)
+    fz.inputs["Scale"].default_value, fz.inputs["Detail"].default_value, fz.inputs["Roughness"].default_value = 4.6, 2.0, 0.6
+    fuzz = b.m("MULTIPLY", I["Fuzzy"], wall)
+    h_wall = b.lerp(I["Fuzzy"], h_wall, b.m("ADD", b.m("MULTIPLY", fz.outputs[0], 2.3), b.m("MULTIPLY", b.bead(u), 0.25)))
+    # a seam: where each layer starts and stops, a ragged line up the wall on the side it is put
+    rel = b.v("SUBTRACT", pos, I["Centre"])
+    sd = b.v("NORMALIZE", I["Seam Dir"])
+    across = b.m("ABSOLUTE", b.v("DOT_PRODUCT", rel, b.v("CROSS_PRODUCT", up, sd)))
+    jit = b.m("MULTIPLY_ADD", rnd, 0.5, 0.25)                # each layer's blob is a little wider or narrower
+    seam = b.m("MULTIPLY", b.m("MULTIPLY", I["Seam"], wall),
+               b.m("MULTIPLY", b.m("SUBTRACT", 1.0, b.smooth(across, 0.05, 0.5)),
+                   b.m("MULTIPLY", b.smooth(b.v("DOT_PRODUCT", rel, sd), 0.0, 1.0), b.smooth(b.v("DOT_PRODUCT", nrm, sd), 0.25, 0.6))))
+    h_wall = b.m("ADD", h_wall, b.m("MULTIPLY", seam, b.m("MULTIPLY", jit, 7.0)))
     # top fill and undersides: straight lines one extrusion wide
     t = b.m("DIVIDE", b.v("DOT_PRODUCT", pos, I["Top Dir"]), I["Line"])
     rnd_t = b.node("ShaderNodeTexWhiteNoise", noise_dimensions="1D")
     b.put(rnd_t.inputs["W"], b.m("FLOOR", t))
     h_top = b.m("MULTIPLY", b.bead(t), b.m("MULTIPLY_ADD", rnd_t.outputs["Value"], 0.4, 0.7))
-    # bed face: the grain of a textured plate
-    grain = b.node("ShaderNodeTexNoise", noise_dimensions="3D")
-    b.put(grain.inputs["Vector"], pos)
-    grain.inputs["Scale"].default_value, grain.inputs["Detail"].default_value = 2.4, 5.0
-    grain.inputs["Roughness"].default_value = 0.7
+    # wall loops round the edge of a top face: a wide Bevel node tells how near an edge is, the loops follow it
+    ring = b.node("ShaderNodeBevel", samples=max(2, BEVEL_SAMPLES - 2))
+    b.put(ring.inputs["Radius"], b.m("MULTIPLY", b.m("MULTIPLY", I["Loops"], I["Line"]), MM))
+    lean = b.m("SUBTRACT", 1.0, b.v("DOT_PRODUCT", ring.outputs["Normal"], b.node("ShaderNodeNewGeometry").outputs["True Normal"]))
+    near = b.m("MULTIPLY", b.smooth(lean, 0.0005, 0.004), b.smooth(I["Loops"], 0.0, 0.5))
+    reach_in = b.m("SUBTRACT", 1.0, b.m("DIVIDE", b.m("ARCCOSINE", b.m("SUBTRACT", 1.0, lean), clamp=True), 0.7854), clamp=True)
+    h_top = b.lerp(near, h_top, b.m("MULTIPLY", b.bead(b.m("MULTIPLY", reach_in, I["Loops"])), 0.9))
+    # bed face: a textured PEI plate leaves a pebbled, slightly sparkling skin; a smooth plate a glossy flat one
+    # in which the first layer's lines can just be seen
+    peb = b.node("ShaderNodeTexVoronoi", voronoi_dimensions="3D", feature="SMOOTH_F1")
+    b.put(peb.inputs["Vector"], pos)
+    peb.inputs["Scale"].default_value, peb.inputs["Smoothness"].default_value = 6.0, 0.45
+    fine = b.node("ShaderNodeTexNoise", noise_dimensions="3D")
+    b.put(fine.inputs["Vector"], pos)
+    fine.inputs["Scale"].default_value, fine.inputs["Detail"].default_value = 22.0, 3.0
+    pebbles = b.m("ADD", b.m("MULTIPLY", peb.outputs["Distance"], -1.6), b.m("MULTIPLY", fine.outputs[0], 0.5))
+    grain_h = b.lerp(I["Plate"], pebbles, b.m("MULTIPLY", h_top, 0.12))
     height = b.m("ADD", b.m("ADD", b.m("MULTIPLY", wall, b.m("MULTIPLY", h_wall, 0.17)),       # mm deep: more than a real groove, a bump map shades too softly
-                            b.m("MULTIPLY", top, b.m("MULTIPLY", h_top, 0.06))),
+                            b.m("MULTIPLY", top, b.m("MULTIPLY", h_top, 0.085))),
                  b.m("ADD", b.m("MULTIPLY", under, b.m("MULTIPLY", h_top, 0.12)),
-                     b.m("MULTIPLY", on_bed, b.m("MULTIPLY", grain.outputs[0], 0.16))))
-    seen_all = b.m("MAXIMUM", seen, on_bed)                  # plate grain is coarser than a layer: keep it longer
+                     b.m("MULTIPLY", on_bed, b.m("MULTIPLY", grain_h, 0.16))))
+    seen_all = b.m("MAXIMUM", seen, b.m("MAXIMUM", on_bed, fuzz))   # plate grain and fuzz are coarser than a layer: keep them longer
 
     bevel = b.node("ShaderNodeBevel", samples=BEVEL_SAMPLES)
     b.put(bevel.inputs["Radius"], b.m("MULTIPLY", I["Edge"], MM))
@@ -193,16 +250,18 @@ def fdm_group():
     tint = b.m("MULTIPLY_ADD", b.m("SUBTRACT", rnd, 0.5), b.m("MULTIPLY", wall, 0.07), 1.0)   # layer to layer shade
     b.put(p.inputs["Base Color"], b.v("SCALE", I["Color"], scale=tint))
     rough = b.m("ADD", I["Roughness"], b.m("ADD", b.m("MULTIPLY", unseen, 0.10),
-                b.m("ADD", b.m("MULTIPLY", on_bed, 0.22), b.m("ADD", b.m("MULTIPLY", under, 0.2),
+                b.m("ADD", b.m("MULTIPLY", on_bed, b.lerp(I["Plate"], 0.10, -0.44)), b.m("ADD", b.m("ADD", b.m("MULTIPLY", under, 0.2), b.m("MULTIPLY", fuzz, 0.18)),
                     b.m("MULTIPLY", b.m("SUBTRACT", rnd, 0.5), 0.06)))), clamp=True)
     b.put(p.inputs["Roughness"], rough)
     b.put(p.inputs["Metallic"], I["Metallic"])
     b.put(p.inputs["Normal"], bump.outputs["Normal"])
     b.put(p.inputs["Coat Normal"], bump.outputs["Normal"])
-    b.put(p.inputs["Anisotropic"], b.m("MULTIPLY", I["Anisotropy"], b.m("MULTIPLY_ADD", unseen, 0.75, 0.25)))
+    b.put(p.inputs["Anisotropic"], b.m("MULTIPLY", b.m("MULTIPLY", I["Anisotropy"], b.m("MULTIPLY_ADD", unseen, 0.75, 0.25)),
+                                       b.m("SUBTRACT", 1.0, fuzz)))
     b.put(p.inputs["Tangent"], b.v("NORMALIZE", tang.outputs[0]))
-    b.put(p.inputs["Coat Weight"], b.m("MULTIPLY", I["Coat"], b.m("SUBTRACT", 1.0, on_bed)))
+    b.put(p.inputs["Coat Weight"], b.lerp(on_bed, I["Coat"], b.m("MULTIPLY", I["Plate"], 0.7)))
     p.inputs["Coat Roughness"].default_value = 0.18
+    b.put(p.inputs["Specular IOR Level"], I["Specular"])
     b.put(p.inputs["Sheen Weight"], I["Sheen"])
     p.inputs["Sheen Roughness"].default_value = 0.5
     b.put(p.inputs["Subsurface Weight"], I["Subsurface"])
@@ -212,8 +271,11 @@ def fdm_group():
     return g
 
 
-def fdm(name, spec, up=(0, 0, 1), bed=0.0, layer=0.2, line=0.42, fallback=(0.7, 0.7, 0.7), depth=1.0):
-    """A printed-plastic material for one part. up and bed are in the part's own frame, mm."""
+def fdm(name, spec, up=(0, 0, 1), bed=0.0, layer=0.2, line=0.42, fallback=(0.7, 0.7, 0.7), depth=1.0,
+        plate="textured", fuzzy=False, loops=2, seam=None, centre=(0, 0, 0)):
+    """A printed-plastic material for one part. up, bed and centre are in the part's own frame, mm.
+    plate: "textured" (PEI) or "smooth"; fuzzy: fuzzy skin on the walls; loops: wall loops shown round top faces;
+    seam: None, or the side the seam is on as a vector (it is made square to up)."""
     fin, col = filament(spec, fallback)
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -233,11 +295,18 @@ def fdm(name, spec, up=(0, 0, 1), bed=0.0, layer=0.2, line=0.42, fallback=(0.7, 
     top = tuple((a[i] + c[i]) * 0.7071 for i in range(3))            # fill lines at 45 degrees
     vals = dict(Color=col, Up=up, Layer=layer, Line=line, Bed=bed, Roughness=fin["rough"], Coat=fin["coat"],
                 Anisotropy=fin["aniso"], Subsurface=fin["sss"], Metallic=fin["metal"], Sheen=fin["sheen"],
-                Depth=fin["depth"] * depth)
+                Depth=fin["depth"] * depth, Specular=fin.get("spec", 0.5))
     vals["Top Dir"] = top
+    vals.update(Plate=0.0 if plate == "textured" else 1.0, Fuzzy=1.0 if fuzzy else 0.0, Loops=float(loops or 0),
+                Seam=1.0 if seam else 0.0, Centre=tuple(centre))
+    if seam:
+        k = sum(seam[i] * up[i] for i in range(3))
+        vals["Seam Dir"] = tuple(seam[i] - k * up[i] for i in range(3))
+    if fuzzy:
+        vals["Depth"] *= 1.5
     for k, v in vals.items():
         gn.inputs[k].default_value = v
-    gn["depth0"] = vals["Depth"]
+    gn["depth0"], gn["layer0"], gn["line0"] = vals["Depth"], layer, line
     m.diffuse_color = col
     return m
 
@@ -266,7 +335,19 @@ def _edge(b, p, radius_mm, bump=None):
 def other(kind, name, colour=(0.7, 0.7, 0.7)):
     """Materials for what is not printed: screws, blades, stone, rubber, wood, plain paint."""
     col = linear(colour)
-    if kind == "steel_black":                    # black oxide screws
+    if kind.startswith("plain:"):                # plain:#b08d57, a painted thing in a colour of your own
+        kind, col = "plain", linear(kind[6:])
+    if kind == "pei_plate":                      # a printer's textured PEI build plate: gold, pebbled, a soft sheen
+        m, p, b = _principled(name, linear("#6e5627"), 0.48, 0.55)
+        peb = b.node("ShaderNodeTexVoronoi", voronoi_dimensions="3D", feature="SMOOTH_F1")
+        b.put(peb.inputs["Vector"], b.v("SCALE", b.node("ShaderNodeNewGeometry").outputs["Position"], scale=1.0 / MM))
+        peb.inputs["Scale"].default_value, peb.inputs["Smoothness"].default_value = 6.0, 0.45
+        bump = b.node("ShaderNodeBump")
+        bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 1.0, 0.12 * MM
+        b.put(bump.inputs["Height"], b.m("MULTIPLY", peb.outputs["Distance"], -1.0))
+        b.put(p.inputs["Normal"], bump.outputs["Normal"])
+        b.put(p.inputs["Roughness"], b.m("MULTIPLY_ADD", peb.outputs["Distance"], 0.5, 0.36))
+    elif kind == "steel_black":                    # black oxide screws
         m, p, b = _principled(name, linear("#1b1b1d"), 0.38, 1.0)
         _edge(b, p, 0.12)
     elif kind in ("steel", "steel_zinc"):
@@ -294,6 +375,13 @@ def other(kind, name, colour=(0.7, 0.7, 0.7)):
         bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 0.6, 0.00004
         b.put(bump.inputs["Height"], n.outputs[0])
         _edge(b, p, 0.6, bump)
+    elif kind == "brass":                        # heat-set inserts
+        m, p, b = _principled(name, linear("#c9a24a"), 0.3, 1.0)
+        _edge(b, p, 0.08)
+    elif kind == "glass_black":                  # a screen that is off
+        m, p, b = _principled(name, linear("#050506"), 0.04)
+        p.inputs["Coat Weight"].default_value = 1.0
+        p.inputs["Coat Roughness"].default_value = 0.02
     elif kind == "rubber":
         m, p, b = _principled(name, linear("#1a1a1a"), 0.75)
         _edge(b, p, 0.3)

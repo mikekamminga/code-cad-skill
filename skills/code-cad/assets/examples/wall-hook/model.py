@@ -21,6 +21,7 @@ import math
 
 from cadkit import shapes as sh
 from cadkit import features as ft
+from cadkit import hardware as hw
 from cadkit import process, params, checks, strength
 from cadkit.assembly import Step, driver
 
@@ -161,16 +162,11 @@ def stand_ins(L):
 
 
 def hardware(L):
+    """The two wood screws, from the library: drawn from the measured
+    numbers in parts.py, heads towards +x, their tops just under the face."""
     s = L["screw"]
-    out = {}
-    for i, z in enumerate(L["screws_z"], 1):
-        top = L["x_head"]
-        upright = sh.fuse_all([
-            sh.cone(0, 0, top - L["head_h"], s["d"] / 2, s["head_d"] / 2, L["head_h"]),
-            sh.cyl(0, 0, top - s["length"], s["d"] / 2, s["length"] - L["head_h"] + 0.01),
-        ])
-        out["screw_%d" % i] = sh.moved(sh.rotated(upright, "y", 90), dz=z)
-    return out
+    return {"screw_%d" % i: sh.aimed(hw.wood_screw(s, s["length"]), "+x", at=(L["x_head"], 0.0, z))
+            for i, z in enumerate(L["screws_z"], 1)}
 
 
 # --- the order of assembly ------------------------------------------------------

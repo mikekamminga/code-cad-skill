@@ -25,3 +25,22 @@ Its list of what was unclear or missing led to these changes: places of printing
 **With and without the skill (`claude plugin eval`).** Only `review-bracket` has been run, once per arm, twice: 0.75 against 0.75, then 1.00 against 0.75. In neither run did the agent call the skill, so these numbers say nothing about the skill yet. `cable-hook` was then run once with the skill only. The skill was called, but **FreeCAD cannot start inside the eval sandbox on macOS**: Qt asks the system which processor features exist, the sandbox refuses the question, and FreeCAD aborts ("Incompatible processor"). The agent wrote the project, built nothing, and said so plainly instead of handing over an unchecked file, which is what the skill asks for. So the two design cases cannot be scored with `claude plugin eval` here; `sensor-case` has not been run at all.
 
 Until that is solved, the design cases are run by hand, as the first trial was: give a fresh agent the path of `skills/code-cad/SKILL.md`, the text of a case's `prompt.md` and a folder to work in, ask for the result and a list of everything that was unclear, and run the same brief once more without the skill for comparison. That comparison without the skill has not been done yet.
+
+## Filament sample plate (2026-12-08, both skills, FreeCAD 26.3)
+
+A fresh agent was given the two SKILL.md files and one brief: a 256 mm build plate full of small objects, one per Bambu Lab PLA Matte colour, with fuzzy skin, 0.24 mm layers, turned-over chips and a smooth-plate chip, and a critical look at its own pictures. The build ended `ok` (25 printed parts) and all eight pictures were made.
+
+What it found, and what was changed:
+
+| Finding | Change |
+| --- | --- |
+| Lit faces a stop too bright: white blown out, mid greys nearly white, colours pastel | The plain studio is now exposed for the product (a lit face comes out at about its swatch); `EXPOSURE` and `exposure=` added; dark products are opened up by up to a stop |
+| The floor was taken from printed parts only, so a base plate lay in it and flickered | The floor goes under everything shown; `FLOOR` added |
+| Fuzzy skin and textured-PEI grain about three times too coarse; a smooth-plate face was matte | Finer grain for both; the smooth-plate face is glossy |
+| No material for a build plate, no colour of one's own for a stand-in | `pei_plate` and `plain:#hex` kinds |
+| `RESULT:` was not the last line of a build on FreeCAD 26 | The export chatter is filtered |
+| `slicer.py` listed machines only | `slicer.py X1C` lists that machine's process and filament profiles |
+| Room light was fetched for studio shots that use no set | Fetched only when a set is used |
+| Docs: key names, `PRINT_UP` and the bed face, `SET=` passing through, `--out`, depth of field at small scale, separate prints in code-cad | Written into `presentation.md`, `studio.md` and the code-cad SKILL.md |
+
+Left as it is: one layer height per build in code-cad (a part printed at 0.24 is checked at 0.2), part names cut to 18 characters in the report, and panel titles in `view_print.png` that round a turned part's size differently.

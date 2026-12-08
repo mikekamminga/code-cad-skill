@@ -151,13 +151,63 @@ def cut_open(shapes, axis="x", at=0.0, keep="-"):
     return out
 
 
+def spread(shapes, moves, order, tries=60):
+    """Lengthen the moves of an exploded view until no moved part shares space with another.
+
+    shapes {name: shape}, moves {name: (dx, dy, dz)}, order: names, first assembled first. Parts with the same
+    move travel as one group. A group is pushed further along its own move, a step at a time, until it is clear
+    of every group placed before it. Returns (moves, lengthened names, names still clashing)."""
+    import FreeCAD
+    groups, keys = {}, []
+    for name in order:
+        key = tuple(round(c, 2) for c in moves[name])
+        if key not in groups:
+            groups[key] = []
+            keys.append(key)
+        groups[key].append(name)
+    placed, out, longer, stuck = [], dict(moves), [], []
+    for key in keys:
+        names = groups[key]
+        v = FreeCAD.Vector(*key)
+        if v.Length < 1e-6:
+            placed += [shapes[n] for n in names]
+            continue
+        u = FreeCAD.Vector(v)
+        u.normalize()
+        inc = max(4.0, 0.12 * v.Length)
+        for k in range(tries + 1):
+            w = v + u * (inc * k)
+            now = []
+            for n in names:
+                c = shapes[n].copy()
+                c.translate(w)
+                now.append(c)
+            clash = False
+            for c in now:
+                for q in placed:
+                    if c.BoundBox.intersect(q.BoundBox) and c.common(q).Volume > 1.0:
+                        clash = True
+                        break
+                if clash:
+                    break
+            if not clash:
+                break
+        placed += now
+        if k:
+            (stuck if clash else longer).extend(names)
+        for n in names:
+            out[n] = (w.x, w.y, w.z)
+    return out, longer, stuck
+
+
 def exploded(shapes, steps, gap=30.0):
     """{name: shape} with every assembly step's parts drawn back against the
-    direction they go on in; later steps further out. Made from the same
+    direction they go on in; later steps further out, and further still
+    where a part would otherwise land inside another. Made from the same
     Step list as the checks."""
     from .checks import direction
     out, placed = {}, set()
-    offset = {}
+    offset, moves, order = {}, {}, []
     for n, step in enumerate(steps):
         d = direction(step.along) if step.along is not None else direction("-z")
         key = (round(d.x, 3), round(d.y, 3), round(d.z, 3))
@@ -166,10 +216,17 @@ def exploded(shapes, steps, gap=30.0):
             if name in placed or not (name in step.add or base_name(name) in step.add):
                 continue
             placed.add(name)
-            out[name] = sh.moved(s, -d.x * offset[key], -d.y * offset[key], -d.z * offset[key]) \
-                if n else s
+            order.append(name)
+            moves[name] = (-d.x * offset[key], -d.y * offset[key], -d.z * offset[key]) if n else (0.0, 0.0, 0.0)
+    for name in shapes:
+        if name not in moves:
+            order.insert(0, name)
+            moves[name] = (0.0, 0.0, 0.0)
+    moves, _, stuck = spread(shapes, moves, order)
+    if stuck:
+        print("NOTE: exploded view: still overlapping: " + ", ".join(sorted(stuck)))
     for name, s in shapes.items():
-        out.setdefault(name, s)
+        out[name] = sh.moved(s, *moves[name]) if any(abs(c) > 1e-9 for c in moves[name]) else s
     return out
 
 

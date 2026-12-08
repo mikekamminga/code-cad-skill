@@ -13,7 +13,7 @@ RESULT: 2 printed parts, 56 x 51 x 24 mm, 2 warnings: ok
 
 That line, not a picture and not your own reading of the code, says whether the design is sound. The method is: decide how the thing is made and put together, write that down as data, draw, build, read the report, look at the pictures with set questions, then print small pieces before the whole.
 
-Needs FreeCAD's command line, `freecadcmd` (tested with FreeCAD 1.1). A slicer (Bambu Studio) is used when present. Check first:
+Needs FreeCAD's command line, `freecadcmd` (tested with FreeCAD 1.1 and 26.3). A slicer (Bambu Studio) is used when present. Check first:
 
 ```bash
 python3 ${CLAUDE_SKILL_DIR}/scripts/cad.py doctor
@@ -41,7 +41,7 @@ Do not skip a stage; each is short.
 2. **Bought parts.** List them in `parts.py`, one profile each, every size with its source. Look in the shared library of measured parts first (`cad.py parts`). Read the data sheet rather than trusting memory. Mark what the owner should measure; the build prints that list ("Caliper list").
 3. **Concept, before CAD.** Half a page for the owner: the parts, the face each prints on, how they join (and what takes the load: screws only clamp), the order of assembly, what is done by hand in daily use. Give two options when there is a real choice. For anything larger than a simple bracket, wait for the owner's word before drawing it all.
 4. **Contract.** List the requirements as checks before drawing (R001...): an outer size limit, air round a part, a plug's straight way in, a load on an arm, room for a hand or a tool. They become `contract()`, which measures the finished shapes. For every load, say which way it runs through the part and write the sum (`cadkit.strength`).
-5. **Model.** `python3 ${CLAUDE_SKILL_DIR}/scripts/cad.py new DIR` gives a working starter (a small board case) with the whole structure; `cad.py new DIR wall-hook` gives a second example, one loaded part screwed to a wall. Replace the shapes and everything in `model.py` that names the old project (`TITLE`, `SLICER`, `PRINT`, `COLOURS`, `INTENDED`, `profiles()`, `bom()`); keep the structure. `build.py` is the same for every project. Draw each part as assembled, z up. Use `cadkit.features` for what must print well: posts on cones, insert bosses, windows with cut corners, teardrop holes, screw wells with a skin.
+5. **Model.** `python3 ${CLAUDE_SKILL_DIR}/scripts/cad.py new DIR` gives a working starter (a small board case) with the whole structure; `cad.py new DIR wall-hook` gives a second example, one loaded part screwed to a wall. Replace the shapes and everything in `model.py` that names the old project (`TITLE`, `SLICER`, `PRINT`, `COLOURS`, `INTENDED`, `profiles()`, `bom()`); keep the structure. `build.py` is the same for every project. Draw each part as assembled, z up. A set of separate prints (samples, a kit of loose pieces) is modelled the same way: lay them out as they are shown, give `steps()` one step per group, and put a plate or tray in `stand_ins()` if they lie on one. `PRINT` is keyed by a part's base name: `clip_1`, `clip_2` share the row `clip`. `PROCESS` is one layer height for the whole build; a part printed finer or coarser is checked at that one. Use `cadkit.features` for what must print well: posts on cones, insert bosses, windows with cut corners, teardrop holes, screw wells with a skin. Do not draw screws, nuts, washers, inserts, bearings or magnets yourself: `cadkit.hardware` has them in standard sizes, and `cadkit.features` cuts the hole that matches each.
 6. **Build and fix.** `python3 ${CLAUDE_SKILL_DIR}/scripts/cad.py build DIR`. Read from the bottom: the RESULT line, then "Failed checks", "Warnings", "Not checked". Each failure names the rule, the part, the place and a fix; `references/rules.md` explains each rule. Fix the cause in `layout()` or the part, not the symptom.
 7. **Look.** Open `out/view_assembled.png` and `out/view_print.png` and answer the questions in `references/looking.md`. Red on the print view means support, amber a bridge, blue the bed face.
 8. **Review with the owner.** `cad.py review DIR` in the FreeCAD window (or the pictures) plus a short report: what it is, what the build checked, the warnings with their reasons, what was not checked, what to measure, what to print first.
@@ -72,14 +72,14 @@ Useful while iterating: `NO_PREVIEW=1` (no pictures) and `NO_SLICE=1` (no slicer
 | File | Holds |
 | --- | --- |
 | `parts.py` | Bought parts as profiles of sourced numbers; a second profile fits another part (`BOARD=other`) |
-| `model.py` | Everything about this design. Numbers: `DEFAULTS`, `layout()`. Shapes: one function per printed part, `printed()`, `stand_ins()`, `hardware()`. Making: `PROCESS`, `PRINTER`, `SLICER`, `PRINT` (bed face, material, count, and `walls`/`infill` where strength needs them). Assembly: `steps()`, `INTENDED`. Requirements: `contract()`, `thin_features()`, `insert_holes()`. For the build: `TITLE`, `COLOURS`, `CUT_AXIS`, `CONTEXT`, `profiles()`, `bom()` |
+| `model.py` | Everything about this design. Numbers: `DEFAULTS`, `layout()`. Shapes: one function per printed part, `printed()`, `stand_ins()`, `hardware()` (from the hardware library). Making: `PROCESS`, `PRINTER`, `SLICER`, `PRINT` (bed face, material, count, and `walls`/`infill` where strength needs them). Assembly: `steps()`, `INTENDED`. Requirements: `contract()`, `thin_features()`, `insert_holes()`. For the build: `TITLE`, `COLOURS`, `CUT_AXIS`, `CONTEXT`, `profiles()`, `bom()` |
 | `build.py` | The checks in order, the files, the slicer, the pictures. The same for every project; add a check here only when a project has a risk the standard ones do not see |
 | `review.py` | The review document: assembled, exploded, cut open, one group per assembly step, print layout |
 | `cadkit/` | A copy of the library, so the project builds on any computer. Do not edit it in a project; change the skill and run `update` |
 | `baseline.json` | Sizes and volumes of the accepted build; the build warns (B601) when a part changed that you did not mean to change |
 | `out/` | STEP (as assembled), STL (lying as it prints), `model.FCStd`, `report.json`, `bom.md`, pictures, slicer output |
 
-The library by module, with every function, is in `references/cadkit-api.md`. Read it before writing shapes; most of what you need exists.
+The library by module, with every function, is in `references/cadkit-api.md`. Read it before writing shapes; most of what you need exists. Hardware is plain solids for the checks; `CADKIT_DETAIL=render` gives it sockets, chamfers and knurls for pictures.
 
 ## What the build checks, and what it cannot
 

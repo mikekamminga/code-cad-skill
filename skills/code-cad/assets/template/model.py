@@ -8,7 +8,7 @@ real project must do; replace its shapes, keep its structure:
               once, in one place. Shapes never do arithmetic of their own
   parts       one function per printed part, drawn as assembled (z up)
   stand_ins   the bought parts as simple solids, where they sit
-  hardware    screws and inserts as simple solids
+  hardware    screws and inserts, from the library (cadkit.hardware)
   PRINT       how each printed part lies on the bed, and in what
   steps()     the assembly order: what goes on, from where, with which tool
   contract()  what the thing must do, as checks
@@ -23,6 +23,7 @@ FIRST, then draw.
 from cadkit import shapes as sh
 from cadkit import features as ft
 from cadkit import fasteners as fa
+from cadkit import hardware as hw
 from cadkit import process, params, checks
 from cadkit.assembly import Step, driver
 from cadkit.stack import Stack, lint_stack
@@ -37,7 +38,7 @@ INSERT_BOARD = fa.insert("M2.5", "generic")
 INSERT_LID = fa.insert("M3", "generic")
 
 # The slicer's own names for this printer, process and each material used in
-# PRINT (python3 <skill>/scripts/cadkit/slicer.py lists them). Keep in step
+# PRINT (python3 <skill>/scripts/cadkit/slicer.py lists the machines; add a word such as X1C for its process and filament names). Keep in step
 # with PROCESS and PRINTER.
 SLICER = dict(machine="Bambu Lab H2D 0.4 nozzle", process="0.20mm Standard @BBL H2D",
               filament={"PETG": "Generic PETG @BBL H2D", "TPU": "Bambu TPU 95A HF @BBL H2D 0.4 nozzle"})
@@ -157,7 +158,7 @@ def printed(L):
     return {"base": base(L), "lid": lid(L)}
 
 
-# --- bought parts and hardware, as simple solids ---------------------------
+# --- bought parts as simple solids; hardware from the library -----------------
 def stand_ins(L):
     b = L["board"]
     board = sh.cbox(0, 0, L["z_board"], b["l"], b["w"], b["t"])
@@ -169,19 +170,18 @@ def stand_ins(L):
 
 
 def hardware(L):
+    """Screws and inserts are not drawn here: cadkit.hardware has them. Each
+    comes upright on the origin (a screw's head faces +z, z = 0 under the
+    head; an insert hangs below z = 0) and is put in place with sh.moved,
+    or sh.aimed when it points another way."""
     out = {}
-    sb, sl = fa.screw(L["SCREW_BOARD"]), fa.screw(L["SCREW_LID"])
     zb = L["z_board"] + L["board"]["t"]
     for i, (x, y) in enumerate(L["board_holes"], 1):
-        out["insert_board_%d" % i] = sh.ring(float(INSERT_BOARD["od"]) / 2, sb["d"] / 2, L["z_board"] - INSERT_BOARD["length"],
-                                             INSERT_BOARD["length"], x, y)
-        out["screw_board_%d" % i] = sh.fuse_all([sh.cyl(x, y, zb, sb["head_d"] / 2, sb["head_h"]),
-                                                 sh.cyl(x, y, zb - L["SCREW_BOARD_LEN"], sb["d"] / 2, L["SCREW_BOARD_LEN"] + 0.01)])
+        out["insert_board_%d" % i] = sh.moved(hw.heat_insert(INSERT_BOARD), x, y, L["z_board"])
+        out["screw_board_%d" % i] = sh.moved(hw.cap_screw(L["SCREW_BOARD"], L["SCREW_BOARD_LEN"]), x, y, zb)
     for i, (x, y) in enumerate(L["columns"], 1):
-        out["insert_lid_%d" % i] = sh.ring(float(INSERT_LID["od"]) / 2, sl["d"] / 2, L["z_top"] - INSERT_LID["length"],
-                                           INSERT_LID["length"], x, y)
-        out["screw_lid_%d" % i] = sh.fuse_all([sh.cyl(x, y, L["z_lid"], sl["head_d"] / 2, sl["head_h"]),
-                                               sh.cyl(x, y, L["z_lid"] - L["SCREW_LID_LEN"], sl["d"] / 2, L["SCREW_LID_LEN"] + 0.01)])
+        out["insert_lid_%d" % i] = sh.moved(hw.heat_insert(INSERT_LID), x, y, L["z_top"])
+        out["screw_lid_%d" % i] = sh.moved(hw.cap_screw(L["SCREW_LID"], L["SCREW_LID_LEN"]), x, y, L["z_lid"])
     return out
 
 

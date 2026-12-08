@@ -56,3 +56,9 @@ The library (`cadkit`) wraps the parts of FreeCAD's `Part` module that are neede
 | `Part.OCCError: BRep_API: command not done` | A fillet or chamfer too large for its edge, or a boolean on bad input: check the inputs with `isValid()` |
 | `Null shape` | A cut removed everything, or a prism was made from an open or self-crossing polygon |
 | The build prints no RESULT line | The script crashed before the end: read the traceback above |
+
+## FreeCAD 26 and a script's file name
+
+FreeCAD 26 loads the file given to `freecadcmd` as a module, by its name. A file called `build.py` is then taken for the `build` package inside FreeCAD and nothing of yours runs: no output, exit 0. `cad.py` therefore starts every project script through `scripts/fc_launch.py`, which runs it by path. Starting `freecadcmd build.py` by hand works on FreeCAD 1.1 only; use `cad.py`.
+
+A newly installed FreeCAD on macOS must be opened once from Finder before `freecadcmd` works: until then macOS stops the command line without a message in the terminal (exit 137) and shows a "Not Opened" window.

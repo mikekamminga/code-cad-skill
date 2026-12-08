@@ -14,7 +14,7 @@ import bl_materials as mats
 MM = 0.001
 
 #        worktop   wall       wall colour  light from the room (a Blender studio light), strength, dark picture?
-SETS = {"oak": dict(top="oak", wall="tile", colour="#e4e1da", world="interior", strength=0.22, dark=False, warm=1.0),
+SETS = {"oak": dict(top="oak", wall="tile", colour="#e4e1da", world="interior", strength=0.22, room="lebombo", room_strength=0.3, dark=False, warm=1.0),
         "walnut": dict(top="walnut", wall="plaster", colour="#3a3d42", world="interior", strength=0.1, dark=True, warm=1.0),
         "slate": dict(top="slate", wall="plaster", colour="#22252a", world="interior", strength=0.08, dark=True, warm=0.7),
         "concrete": dict(top="concrete", wall="plaster", colour="#b9b6b0", world="interior", strength=0.14, dark=False, warm=0.9)}

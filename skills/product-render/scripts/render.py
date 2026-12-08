@@ -166,14 +166,45 @@ def camera_finish(out):
     os.remove(path)
 
 
+ROOMS = os.path.expanduser("~/.cache/code-cad/rooms")
+
+
+def room(name, size="2k"):
+    """A room's light as a picture all round (an HDRI) from Poly Haven, CC0, fetched once and kept in ROOMS.
+    Returns the file, or None when it cannot be had: the set then uses the small room that ships with Blender."""
+    import urllib.request
+    path = os.path.join(ROOMS, "%s_%s.hdr" % (name, size))
+    if os.path.exists(path):
+        return path
+    if os.environ.get("RENDER_OFFLINE"):
+        return None
+    try:
+        req = urllib.request.Request("https://api.polyhaven.com/files/" + name, headers={"User-Agent": "code-cad-render"})
+        files = json.load(urllib.request.urlopen(req, timeout=30))
+        url = files["hdri"][size]["hdr"]["url"]
+        os.makedirs(ROOMS, exist_ok=True)
+        req = urllib.request.Request(url, headers={"User-Agent": "code-cad-render"})
+        with urllib.request.urlopen(req, timeout=120) as r, open(path + ".part", "wb") as f:
+            shutil.copyfileobj(r, f)
+        os.replace(path + ".part", path)
+        print("NOTE: room light %s fetched from Poly Haven (CC0) -> %s" % (name, path))
+        return path
+    except Exception as exc:                                 # no network, a wrong name: carry on without
+        print("NOTE: room light %s not fetched (%s); using Blender's own" % (name, exc))
+        return None
+
+
 def export(d, out):
-    env = dict(os.environ, RENDER_PROJECT=d, RENDER_OUT=out)
+    env = dict(os.environ, RENDER_PROJECT=d, RENDER_OUT=out, CADKIT_DETAIL="render")   # hardware drawn in full
     r = subprocess.run([find("FREECADCMD", FREECAD), os.path.join(HERE, "fc_export.py")], env=env,
                        capture_output=True, text=True)
     at = r.stdout.rfind("EXPORT:")                      # freecadcmd exits 0 when a script fails
     if at < 0:
         tail = [line for line in (r.stdout + r.stderr).splitlines() if "%)" not in line and line.strip()]
         sys.exit("\n".join(tail[-30:]) + "\nRESULT: export: FAILED")
+    for line in r.stdout.splitlines():
+        if "NOTE:" in line:
+            print(line[line.index("NOTE:"):])
     print(r.stdout[at:].splitlines()[0])
 
 
@@ -193,7 +224,7 @@ def blender(job, out, show=("STILL:", "FILM:", "GLB:", "LIBRARY:", "NOTE:")):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("do", choices=["init", "export", "stills", "film", "films", "viewer", "library", "all"])
+    ap.add_argument("do", choices=["init", "export", "stills", "film", "films", "filaments", "viewer", "library", "all"])
     ap.add_argument("dir")
     ap.add_argument("shots", nargs="*")
     ap.add_argument("--colourway")
@@ -208,6 +239,17 @@ def main():
     ap.add_argument("--resume", action="store_true", help="film: keep the frames already rendered")
     ap.add_argument("--keep", action="store_true", help="also save studio.blend to open by hand")
     a = ap.parse_args()
+    if a.do == "filaments":                         # render.py filaments . ["PLA Matte"]: the Bambu colours by name
+        sys.path.insert(0, HERE)
+        from bambu import BAMBU
+        want = " ".join(a.shots).lower()
+        for kind in sorted(BAMBU):
+            if not want:
+                print("%-22s %d colours" % (kind, len(BAMBU[kind])))
+            elif kind.lower() == want:
+                for name, col in sorted(BAMBU[kind].items()):
+                    print('  "bambu:%s/%s"  %s' % (kind, name.title(), col))
+        return
     d = os.path.abspath(a.dir)
     if a.do == "init":
         dst = os.path.join(d, "presentation.py")
@@ -218,7 +260,7 @@ def main():
     out = os.path.abspath(a.out) if a.out else os.path.join(d, "out", "render")
     os.makedirs(out, exist_ok=True)
     scene = os.path.join(out, "scene.json")
-    job = dict(scene=scene, out=out, keep=a.keep)
+    job = dict(scene=scene, out=out, keep=a.keep, rooms=ROOMS)
     if a.set:
         job["set"] = a.set
     if a.finish:
@@ -230,6 +272,8 @@ def main():
         job["size"] = [int(v) for v in a.size.lower().split("x")]
     if a.do in ("export", "all") or not os.path.exists(scene):
         export(d, out)
+    if a.do in ("stills", "film", "all") and (a.set or '"set": "' in open(scene).read()):
+        room("lebombo")                                      # the room the oak set asks for (bl_set.SETS)
     if a.do in ("stills", "all"):
         blender(dict(job, do="stills", shots=a.shots), out)
         camera_finish(out)

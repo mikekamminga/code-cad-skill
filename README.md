@@ -21,7 +21,7 @@ The checks work like a linter for objects: each finding has a rule number, a par
 | X | The slicer: does it slice, would it add support, time and plastic |
 | R | The project's own requirements |
 
-**Status: version 0.4.** 3D printing (FDM, 0.4 mm nozzle) is the only process built. The library, the checks, the starter project and one example run and are tested with planted faults. A fresh agent given only this skill and a six-line brief designed the wall hook that is now the second example; what it found unclear was fixed (see `evals/README.md`). **Nothing designed with this skill has been printed yet**, and the test pieces for calibrating a printer have been built and sliced but not printed. The process numbers come from published guides, each with its source; see `docs/research`.
+**Status: version 0.5.** 3D printing (FDM, 0.4 mm nozzle) is the only process built. The library, the checks, the starter project and one example run and are tested with planted faults. A fresh agent given only this skill and a six-line brief designed the wall hook that is now the second example; what it found unclear was fixed (see `evals/README.md`). **Nothing designed with this skill has been printed yet**, and the test pieces for calibrating a printer have been built and sliced but not printed. The process numbers come from published guides, each with its source; see `docs/research`.
 
 The starter project, as the build draws it (assembled, cut open, exploded in the order of assembly):
 
@@ -42,6 +42,12 @@ The second example, designed by a fresh agent from a six-line brief with only th
 | `code-cad` | Design a part as code and check it before printing (the rest of this page) |
 | `product-render` | Show the design as a finished product, in Blender |
 
+### A hardware library
+
+Screws (cap, button, countersunk, hex, set, self-tapping, wood), nuts (hex, thin, nyloc, square), washers, heat-set inserts, magnets, bearings, springs, dowel pins and rubber feet in standard sizes, M2 to M8: `from cadkit import hardware as hw`, then `hw.cap_screw("M3", 12)`. Plain solids for the checks; with sockets, chamfers and knurls for pictures (`CADKIT_DETAIL=render`, set by the render skill). `cadkit.features` cuts the hole, well, trap or pocket that matches each. Where each table was read from, and which numbers are from memory, is in `docs/research/hardware-dimensions.md`. Threads are not drawn.
+
+![The hardware library at render detail](docs/img/hardware.png)
+
 ### product-render
 
 One command exports a code-cad project from FreeCAD and photographs it:
@@ -50,23 +56,25 @@ One command exports a code-cad project from FreeCAD and photographs it:
 python3 skills/product-render/scripts/render.py all DIR
 ```
 
-- **Pictures that look printed.** A bead per layer on walls, fill lines on top faces, plate grain on the face that lay on the bed, each from the part's own print direction; filament finishes and colours by name.
-- **Shots.** Hero, close-ups with depth of field, exploded in the order of assembly, labelled views, colourways.
-- **Settings.** The paper studio, or a worktop by a window with a wall behind and props beside it (`--set oak`); everything generated, no texture files.
-- **Films.** A walk-through (turn, take apart, put together, the mechanism moving) and captioned promos with hard cuts, wide and vertical.
+- **Pictures that look printed.** A bead per layer on walls, wall loops and fill lines on top faces, a textured PEI or smooth plate on the face that lay on the bed, fuzzy skin, each from the part's own print direction, layer height and line width. Filament finishes and colours by name, or a real spool: `"bambu:PLA Matte/Charcoal"` (Bambu Lab's whole range, from Bambu Studio's own table).
+- **Shots.** Hero, close-ups with depth of field, exploded in the order of assembly with clashing parts moved apart, labelled views, colourways.
+- **Settings.** The paper studio, or a worktop by a window with a wall behind and props beside it (`--set oak`); surfaces generated, the room's light a CC0 photograph from Poly Haven fetched once.
+- **Films.** A walk-through (turn, take apart, put together, the mechanism moving) and captioned promos with hard cuts, wide and vertical; `--keep` saves each as a Blender file that plays on the timeline.
 - **A web viewer.** Turn the model, explode it, step through its assembly, watch the films.
 
 ![A printed jig on an oak worktop](docs/img/render-set.jpg)
+
+![Every Bambu Lab PLA Matte colour on a textured plate](docs/img/render-filaments.jpg)
 
 ![Layer lines in a close-up](docs/img/render-closeup.jpg)
 
 ![The starter project, exploded, with no set-up at all](docs/img/render-starter-exploded.jpg)
 
-It needs Blender 4.2 or newer (tested with 5.3 on Apple silicon), and Pillow and `ffmpeg` for labels, captions and films. **Status:** run end to end on two projects, a jig of eight printed parts and the untouched starter. The pictures show what a design looks like; they are not a check that it prints or fits, and seams, stringing and motion blur are not drawn.
+It needs Blender 4.2 or newer (tested with 5.3 on Apple silicon), and Pillow and `ffmpeg` for labels, captions and films. **Status:** run end to end on three projects: a jig of eight printed parts, the untouched starter, and a plate of 25 samples that a fresh agent built from the documentation alone (its findings are in `evals/README.md`). The pictures show what a design looks like; they are not a check that it prints or fits, and stringing and motion blur are not drawn.
 
 ## What you need
 
-- FreeCAD with its command line `freecadcmd` (tested with FreeCAD 1.1 on macOS).
+- FreeCAD with its command line `freecadcmd` (tested with FreeCAD 1.1 and 26.3 on macOS).
 - Optional: Bambu Studio, for the slicer check. Without it that check is reported as not done.
 - Python 3 for the wrapper script. Nothing to install with pip: the checks use what ships inside FreeCAD.
 
