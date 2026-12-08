@@ -40,18 +40,49 @@ dict(name="clamp", az=-72, el=10, focal=105, parts=["knob", "pad"], margin=2.0, 
 
 ## Film
 
-A list of cuts. Each starts where the last ended.
+`FILM` is the plain walk-through; `FILMS = {name: dict(cuts=[...], backdrop=, colourway=, floor="gloss", fps=24)}` holds named films, rendered with `render.py film DIR name`. `--size 1080x1920` gives a vertical film (`name_vertical.mp4`): shots are framed again for the tall picture, so one storyboard serves both.
+
+A film is a list of cuts. There are two kinds.
+
+**A continuous take**: a cut without `start` carries on from where the last ended.
 
 ```python
 FILM = [dict(seconds=5, shot="hero", orbit=360),            # a full turn
         dict(seconds=2, shot="exploded", explode=1.0),      # move to the exploded shot while coming apart
-        dict(seconds=1.5, orbit=25),                        # drift
         dict(seconds=3.5, shot="hero", assemble=True),      # parts go on in assembly order
-        dict(seconds=1.5, shot="use"),
         dict(seconds=4.5, motion="stroke", cycles=3)]       # it working
 ```
 
-`shot` moves the camera there; `orbit` adds a turn; `explode` is where the parts end up; `assemble=True` puts parts on one step after another; `motion` plays a movement `cycles` times; `hide` leaves parts out. The layer size is fixed for the whole film so the lines do not crawl.
+**A hard cut**: `start` jumps to a shot (a name, or a shot written in place), then the camera makes one slow steady move. This is what makes a film look like an advertisement and not a demonstration.
+
+```python
+CLOSE = dict(focal=105, fstop=8, mood="drama")
+FILMS = {"promo": dict(backdrop="night", floor="gloss", fps=24, cuts=[
+    dict(start=dict(CLOSE, parts=["knob"], az=-82, el=8, margin=2.2), seconds=2.2, orbit=14, push=0.9,
+         caption="Clamp the stone."),
+    dict(start=dict(az=-40, el=14, focal=85, mood="drama"), explode_start=1.0, assemble=True, seconds=2.6),
+    dict(start=dict(az=-56, el=18, focal=85, margin=1.25, mood="drama"), seconds=3.2, orbit=18, push=0.94,
+         caption="Product name", sub="one line under it", title=True, fade_out=0.6)])}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `seconds` | Length of the cut. Two to three seconds for a close-up, four or five for the thing working |
+| `shot` | Move the camera to this shot during the cut |
+| `start` | Hard cut to this shot first |
+| `orbit`, `rise`, `push` | The move: degrees round, degrees up, end distance as a share of the start (0.9 pushes in) |
+| `explode`, `explode_start`, `assemble` | Where the parts end up; where they start after a hard cut; put them on step by step |
+| `motion`, `cycles` | Play a movement |
+| `light_from`, `light_to` | Degrees the lights turn round the subject during the cut: light sweeping over layer lines |
+| `mood`, `fstop`, `hide`, `true_layers` | As for a shot |
+| `caption`, `sub`, `title`, `caption_side` | Words on the picture. `\n` breaks a line; `title=True` is large and centred; side `top`, `bottom` or `middle` |
+| `fade_in`, `fade_out` | Seconds from or to black |
+
+Captions are drawn after rendering, on copies of the frames (`frames_NAME/titled`), so changing words costs seconds: run the film again with `--resume`.
+
+Writing a film that sells: open close, on a detail, in low light; one idea per cut, said in at most five words; show the thing working in the middle; put the whole product and its name last. Fifteen to twenty seconds is enough. Keep every move slow and in one direction.
+
+The layer size is fixed within a take so the lines do not crawl; a hard cut may change it.
 
 ## Motion
 

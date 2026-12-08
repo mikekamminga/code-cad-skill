@@ -5,6 +5,7 @@
     render.py export DIR                    the parts as meshes and scene.json (FreeCAD)
     render.py stills DIR [shot ...]         studio pictures (Blender); --colourway NAME --size 2400x1600 --samples 256
     render.py film DIR                      a short film from presentation.FILM; --draft renders every 8th frame small
+    render.py films DIR                     list the films made so far in the viewer
     render.py viewer DIR                    out/render/viewer: open index.html through a local web server
     render.py library DIR                   print-materials.blend: the filament materials as Blender assets
     render.py all DIR                       export, stills, viewer
@@ -65,6 +66,73 @@ def jpegs(out):
             Image.open(png).convert("RGB").save(jpg, quality=92)
 
 
+def titles(fdir, notes):
+    """Captions and fades, drawn on the rendered frames (kept as they are) into fdir/titled."""
+    from PIL import Image, ImageDraw
+    import labels
+    dst = os.path.join(fdir, "titled")
+    shutil.rmtree(dst, ignore_errors=True)
+    os.makedirs(dst)
+    by = {n["f"]: n for n in notes["frames"]}
+    for png in sorted(glob.glob(os.path.join(fdir, "*.png"))):
+        n = by.get(int(os.path.basename(png)[:-4]), {})
+        img = Image.open(png).convert("RGBA")
+        W, H = img.size
+        tall = H > W
+        if n.get("alpha", 0) > 0 and (n.get("text") or n.get("sub")):
+            over = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            d = ImageDraw.Draw(over)
+            unit = W if tall else H
+            big = labels.font(int(unit * (0.105 if n.get("title") else 0.066)), True)
+            small = labels.font(int(unit * 0.036))
+            ink = (255, 255, 255) if notes.get("dark") else (24, 24, 26)
+            al = int(255 * n["alpha"])
+            lines = n.get("text", "").split("\n") if n.get("text") else []
+            lh = big.size * 1.12
+            block = lh * len(lines) + (small.size * 1.6 if n.get("sub") else 0)
+            centre = tall or n.get("title")
+            where = n.get("at") or ("top" if tall or n.get("title") else "bottom")
+            mid = H * {"top": 0.13, "bottom": 0.82, "middle": 0.5}[where]
+            y = mid - block / 2
+
+            def put(xy, text, font, alpha):
+                for dx, dy, sh in ((0, 2, 0.45), (0, 5, 0.25), (0, 9, 0.12)):       # a soft shadow, so it reads on anything
+                    k = font.size / 40.0
+                    d.text((xy[0] + dx * k, xy[1] + dy * k), text, font=font, fill=(0, 0, 0, int(alpha * sh)) if notes.get("dark")
+                           else (255, 255, 255, int(alpha * sh)))
+                d.text(xy, text, font=font, fill=ink + (alpha,))
+            for line in lines:
+                x = (W - d.textlength(line, font=big)) / 2 if centre else W * 0.06
+                put((x, y), line, big, al)
+                y += lh
+            if n.get("sub"):
+                x = (W - d.textlength(n["sub"], font=small)) / 2 if centre else W * 0.06
+                put((x, y + small.size * 0.4), n["sub"], small, int(al * 0.8))
+            img = Image.alpha_composite(img, over)
+        if n.get("black", 0) > 0:
+            img = Image.blend(img, Image.new("RGBA", (W, H), (0, 0, 0, 255)), min(1.0, n["black"]))
+        img.convert("RGB").save(os.path.join(dst, os.path.basename(png)))
+
+
+def publish_films(out):
+    """Every film in out/render goes into the viewer, which lists them under "Films"."""
+    vdir = os.path.join(out, "viewer")
+    scene = os.path.join(vdir, "scene.json")
+    if not os.path.exists(scene):
+        return
+    os.makedirs(os.path.join(vdir, "films"), exist_ok=True)
+    made = []
+    for mp4 in sorted(glob.glob(os.path.join(out, "*.mp4")), key=lambda p: ("draft" in p, "film" in os.path.basename(p), p)):
+        base = os.path.basename(mp4)
+        shutil.copy(mp4, os.path.join(vdir, "films", base))
+        made.append(dict(file="films/" + base, title=base[:-4].replace("_", " ").capitalize()))
+    sc = json.load(open(scene))
+    sc["films_made"] = made
+    json.dump(sc, open(scene, "w"))
+    if made:
+        print("FILMS in the viewer:", ", ".join(m["title"] for m in made))
+
+
 def export(d, out):
     env = dict(os.environ, RENDER_PROJECT=d, RENDER_OUT=out)
     r = subprocess.run([find("FREECADCMD", FREECAD), os.path.join(HERE, "fc_export.py")], env=env,
@@ -89,7 +157,7 @@ def blender(job, out, show=("STILL:", "FILM:", "GLB:", "LIBRARY:", "NOTE:")):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("do", choices=["init", "export", "stills", "film", "viewer", "library", "all"])
+    ap.add_argument("do", choices=["init", "export", "stills", "film", "films", "viewer", "library", "all"])
     ap.add_argument("dir")
     ap.add_argument("shots", nargs="*")
     ap.add_argument("--colourway")
@@ -125,21 +193,27 @@ def main():
             subprocess.run([sys.executable, os.path.join(HERE, "labels.py"), lab], check=False)
         jpegs(out)
     if a.do == "film":
+        name = a.shots[0] if a.shots else "film"         # film DIR promo: presentation.FILMS["promo"]
         if a.draft:
-            job.update(size=[640, 360], samples=12, frames=[1, 10 ** 6, 8])
-        fdir = os.path.join(out, "frames")
+            w, h = job.get("size", [1280, 720])
+            job.update(size=[w // 2, h // 2], samples=12, frames=[1, 10 ** 6, 8])
+        w, h = job.get("size", [1280, 720])
+        stem = name + ("_vertical" if h > w else "") + ("_draft" if a.draft else "")
+        fdir = os.path.join(out, "frames_" + stem)
         if not a.resume and os.path.isdir(fdir):
             shutil.rmtree(fdir)
-        blender(dict(job, do="film", resume=a.resume), out)
-        fps = a.fps or 30
+        blender(dict(job, do="film", film=name, resume=a.resume, frames_dir=fdir), out)
+        notes = json.load(open(os.path.join(fdir, "notes.json")))
+        titles(fdir, notes)
         ff = shutil.which("ffmpeg")
         if ff:
-            rate = str(fps / 8) if a.draft else str(fps)
-            mp4 = os.path.join(out, "film_draft.mp4" if a.draft else "film.mp4")
+            rate = str(notes["fps"] / 8) if a.draft else str(notes["fps"])
+            mp4 = os.path.join(out, stem + ".mp4")
             subprocess.run([ff, "-y", "-loglevel", "error", "-framerate", rate, "-pattern_type", "glob", "-i",
-                            os.path.join(fdir, "*.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17",
-                            "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", mp4], check=True)
+                            os.path.join(fdir, "titled", "*.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16",
+                            "-movflags", "+faststart", "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", mp4], check=True)
             print("FILM:", mp4)
+            publish_films(out)
         else:
             print("NOTE: ffmpeg not found; the frames are in", fdir)
     if a.do in ("viewer", "all"):
@@ -156,7 +230,13 @@ def main():
             p.pop("file", None)
         sc["palette"] = json.load(open(os.path.join(out, "palette.json")))
         json.dump(sc, open(os.path.join(vdir, "scene.json"), "w"))
+        publish_films(out)
         print("VIEWER: %s  (serve the folder: python3 -m http.server -d %s 8123)" % (vdir, vdir))
+    if a.do == "films":                              # put the films made so far into the viewer again
+        src = os.path.join(HERE, "..", "assets", "viewer", "index.html")
+        if os.path.isdir(os.path.join(out, "viewer")):
+            shutil.copy(src, os.path.join(out, "viewer"))
+        publish_films(out)
     if a.do == "library":
         blender(dict(job, do="library"), out)
 

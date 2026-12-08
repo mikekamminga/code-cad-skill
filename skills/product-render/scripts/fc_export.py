@@ -108,7 +108,7 @@ def main():
                  steps=[dict(title=s.title, text=s.text, add=list(s.add)) for s in steps],
                  shots=get("SHOTS", []), colourways=get("COLOURWAYS", {}), labels=get("LABELS", {}),
                  motion=(pres.MOTION(L) if pres and hasattr(pres, "MOTION") else None),
-                 film=get("FILM", None), backdrop=get("BACKDROP", None), layer=float(get("LAYER", 0.2)), line=float(get("LINE", 0.42)))
+                 film=get("FILM", None), films=get("FILMS", None), backdrop=get("BACKDROP", None), layer=float(get("LAYER", 0.2)), line=float(get("LINE", 0.42)))
     with open(os.path.join(OUT, "scene.json"), "w") as fh:
         json.dump(scene, fh, indent=1)
     print("EXPORT: %d parts -> %s" % (len(parts), OUT))

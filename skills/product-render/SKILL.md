@@ -15,7 +15,8 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/render.py all DIR        # export, every sti
 python3 ${CLAUDE_SKILL_DIR}/scripts/render.py stills DIR hero clamp --size 1200x800 --samples 64    # two shots, quick
 python3 ${CLAUDE_SKILL_DIR}/scripts/render.py stills DIR hero --colourway bone
 python3 ${CLAUDE_SKILL_DIR}/scripts/render.py film DIR --draft      # every 8th frame, small: under a minute
-python3 ${CLAUDE_SKILL_DIR}/scripts/render.py film DIR --fps 24     # the film: run it in the background
+python3 ${CLAUDE_SKILL_DIR}/scripts/render.py film DIR --fps 24     # the walk-through film: run it in the background
+python3 ${CLAUDE_SKILL_DIR}/scripts/render.py film DIR promo --size 1080x1920    # a named film, vertical, with captions
 python3 ${CLAUDE_SKILL_DIR}/scripts/render.py viewer DIR     # out/render/viewer: serve the folder, open index.html
 python3 ${CLAUDE_SKILL_DIR}/scripts/render.py library DIR    # print-materials.blend: the materials as Blender assets
 ```
@@ -27,7 +28,7 @@ Everything lands in `DIR/out/render`. `--keep` also saves `studio.blend` to open
 1. **Look at every picture you made before you show it.** A render that ran is not a render that is right. Open the PNG and answer the questions under "Looking" below. Iterate small (`--size 1200x800 --samples 64`, about 20 s a shot), render large once.
 2. **The picture is not a check.** It shows what the design looks like, not that it prints, fits or holds. Never use a render as evidence for those; that is the code-cad build's job. Say so when you hand pictures over.
 3. **Say what is drawn truer than life and what is not.** Layers are drawn coarser than real in wide shots (see below), filament colours are near the common spool colours and not measured, stand-ins (a knife, a board, a hand) are as good as you drew them.
-4. **Films take long: draft first.** A draft proves the cuts and the motion in a minute. Then render the film in the background and tell the user how long it will take.
+4. **Films take long: draft first.** A draft proves the cuts and the motion in a minute. A full film is about 5 to 10 seconds a frame at 720p on a fast laptop, more at 1080p. Then render the film in the background and tell the user how long it will take.
 5. **The model stays the source.** Do not fix a shape in Blender. Change `model.py`, export again.
 
 ## The work, in order
@@ -38,7 +39,7 @@ Everything lands in `DIR/out/render`. `--keep` also saves `studio.blend` to open
 4. **Stills, small.** hero, rear, the view a user has, exploded, and a close-up of every joint, clamp or control someone will touch. Fix framing and light.
 5. **Stills, large.** 2400 x 1600, 256 samples.
 6. **Labels.** A shot with `labels=[...]` also gives `NAME_labelled.png`. Label what a person would ask about, in their words, six or seven at most.
-7. **Film, draft then full.** Turn, take apart, put together in assembly order, show it working.
+7. **Film, draft then full.** Two kinds. The walk-through is one continuous take: turn, take apart, put together in assembly order, show it working. The promo is hard cuts: close details in low light with a caption each, the thing working, then the whole product and its name; render it wide and vertical. Look at a contact sheet of the draft frames: is each caption clear of the product, does anything fly out of frame?
 8. **Viewer.** Serve `out/render/viewer` (it needs a web server, not a `file://` link) and open it for the user.
 9. **Hand over.** The pictures, the film, the viewer, and what is not true to life.
 

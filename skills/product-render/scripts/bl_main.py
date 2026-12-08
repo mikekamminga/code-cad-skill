@@ -16,6 +16,9 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bl_materials as mats  # noqa: E402
 
+if json.load(open(sys.argv[sys.argv.index("--") + 1])).get("do") == "film":
+    mats.BEVEL_SAMPLES = 2                                # rounded edges cost rays: fewer per frame of a film
+
 MM = 0.001
 JOB = json.load(open(sys.argv[sys.argv.index("--") + 1]))
 SC = json.load(open(JOB["scene"]))
@@ -200,13 +203,16 @@ class Studio:
         bpy.context.scene.collection.objects.link(ob)
         return ob
 
-    def backdrop(self, name):
+    def backdrop(self, name, gloss=False):
         col = BACKDROPS.get(name or "paper", name or "paper")
         if self.paper is None:
             self.paper = mats.paper("paper", col)
             self.sweep.data.materials.append(self.paper)
         c = mats.linear(col)
-        self.paper.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = c
+        p = self.paper.node_tree.nodes["Principled BSDF"]
+        p.inputs["Base Color"].default_value = c
+        p.inputs["Roughness"].default_value = 0.46 if gloss else 0.82      # gloss: the product mirrors faintly in the floor
+        p.inputs["Specular IOR Level"].default_value = 0.45 if gloss else 0.25
         dark = sum(c[:3]) / 3 < 0.08
         self.bg.inputs[1].default_value = 0.06 if dark else 0.12
         return dark
@@ -262,6 +268,11 @@ class Studio:
         if mood == "hard":
             rig["key"] = ((-2.4, -1.0, 2.2), 0.9, 20.0, (1.0, 0.95, 0.88))
             rig["fill"] = ((2.6, -2.0, 1.0), 4.0, 1.2, (0.9, 0.94, 1.0))
+        if mood == "drama":                      # low key: light from the side and behind, little from the front
+            rig = {"key": ((-2.8, -0.3, 1.7), 1.1, 24.0, (1.0, 0.95, 0.88)),
+                   "fill": ((2.4, -2.2, 0.8), 3.0, 0.5, (0.85, 0.92, 1.0)),
+                   "rim": ((1.5, 2.4, 2.2), 1.8, 40.0, (0.92, 0.96, 1.0)),
+                   "top": ((0.0, 0.8, 4.0), 2.5, 1.2, (1.0, 1.0, 1.0))}
         for name, (pos, size, watts, col) in rig.items():
             ob = self.lights[name]
             ob.data.shape = "DISK" if name != "rim" else "RECTANGLE"
@@ -343,75 +354,115 @@ def stills(studio, product, reach):
 
 # --- film ------------------------------------------------------------------------
 def film(studio, product, reach):
-    """Frames for a short film. SC['film'] is a list of cuts; each runs from where the last ended.
+    """Frames for a film: a list of cuts.
 
-    dict(seconds=, shot=name to move the camera to, orbit=degrees to turn during the cut,
-         explode=0..1 to reach, assemble=True (parts go on one step at a time), motion=name, cycles=n, hold=True)
+    A cut without `start` carries on from where the last one ended (one continuous take):
+        dict(seconds=, shot=name to move the camera to, orbit=degrees turned during the cut,
+             explode=0..1 to reach, assemble=True, motion=name, cycles=n)
+    A cut with `start` is a hard cut to that shot, then a slow steady move:
+        dict(start=shot name, seconds=, orbit=, rise=degrees up, push=0.85 (end distance as a share of the start),
+             explode_start=1.0, light_from=, light_to= (degrees the lights turn: a sweep of light), mood=,
+             caption=, sub=, title=True (large, centred), fade_in=, fade_out= seconds)
     """
     s = bpy.context.scene
-    cuts = SC.get("film") or [dict(seconds=6, shot="hero", orbit=360)]
-    fps = JOB.get("fps", 30)
+    name = JOB.get("film") or "film"
+    spec = (SC.get("films") or {}).get(name) or dict(cuts=SC.get("film") or [dict(seconds=6, shot="hero", orbit=360)])
+    cuts = spec["cuts"]
+    fps = JOB.get("fps") or spec.get("fps", 30)
     size = JOB.get("size", [1280, 720])
     s.render.resolution_x, s.render.resolution_y = size
     s.cycles.samples = JOB.get("samples", 48)
+    s.cycles.adaptive_threshold = 0.04                                 # a film forgives more noise than a still
     s.render.fps = fps
-    frames = os.path.join(OUT, "frames")
+    frames = JOB["frames_dir"]
     os.makedirs(frames, exist_ok=True)
-    way = JOB.get("colourway") or cuts[0].get("colourway")
+    way = JOB.get("colourway") or spec.get("colourway")
     product.dress(way)
-    dark = studio.backdrop(backdrop_for(cuts[0]))
+    wayd = (SC.get("colourways") or {}).get(way or "", {})
+    dark = studio.backdrop(JOB.get("backdrop") or spec.get("backdrop") or wayd.get("backdrop") or SC.get("backdrop"),
+                           gloss=spec.get("floor") == "gloss")
     n_steps = max(r["step"] for r in product.rows.values()) + 1
+    px = lambda st: st["dist"] * 1000.0 * (36.0 / st["focal"]) / size[0]  # noqa: E731
 
     def cam_of(shot, ex):
         product.pose(ex, hide=shot.get("hide", ()))
         pts = product.box(shot.get("parts"), ex)
+        if shot.get("box"):
+            b = shot["box"]
+            pts = [Vector((x, y, z)) * MM for x in (b[0], b[3]) for y in (b[1], b[4]) for z in (b[2], b[5])]
         focal = shot.get("focal", 70.0)
         target, dist = studio.frame(pts, shot.get("az", -38), shot.get("el", 24), focal, size, shot.get("margin", 1.1))
+        span = max((p - target).length for p in pts)
         return dict(az=shot.get("az", -38), el=shot.get("el", 24), focal=focal, target=target.copy(), dist=dist,
-                    fstop=shot.get("fstop"))
+                    fstop=shot.get("fstop"), span=max(span, reach * 0.35), mood=shot.get("mood", "soft"),
+                    hide=tuple(shot.get("hide", ())), turn=shot.get("light_turn", 0.0))
 
-    state = dict(explode=0.0)
-    state.update(cam_of(shot_named(cuts[0].get("shot", "hero")), 0.0))
-    product.layers(state["dist"] * 1000.0 * (36.0 / state["focal"]) / size[0])       # one layer size for the whole film
-    f = 0
+    def as_shot(x):
+        return dict(x) if isinstance(x, dict) else shot_named(x)
+
+    first = cuts[0]
+    state = dict(explode=first.get("explode_start", 0.0))
+    state.update(cam_of(as_shot(first.get("start") or first.get("shot", "hero")), state["explode"]))
+    product.layers(px(state))
+    f, notes = 0, []
     only = JOB.get("frames")                                           # [first, last, step] to try a film cheaply
     for cut in cuts:
         n = max(1, int(round(cut.get("seconds", 2.0) * fps)))
+        hard = "start" in cut
+        if hard:
+            state = dict(explode=cut.get("explode_start", 0.0))
+            state.update(cam_of(as_shot(cut["start"]), state["explode"]))
+            product.layers(px(state), cut.get("true_layers", False))   # a hard cut may change the layer size
         a = dict(state)
         ex1 = cut.get("explode", 0.0 if cut.get("assemble") else a["explode"])
         b = dict(a)
         if cut.get("shot"):
-            b.update(cam_of(shot_named(cut["shot"]), ex1))
+            b.update(cam_of(as_shot(cut["shot"]), ex1))
             while b["az"] - a["az"] > 180:
                 b["az"] -= 360
             while b["az"] - a["az"] < -180:
                 b["az"] += 360
         b["explode"] = ex1
+        hide = cut.get("hide", a["hide"] if hard else ())
+        mood = cut.get("mood", a["mood"] if hard else "soft")
         for i in range(n):
             t = (i + 1) / n
-            e = t if cut.get("linear") else smoother(t)
+            e = t if cut.get("linear", hard) else smoother(t)
+            em = e
             if cut.get("assemble"):                                    # stay wide until the parts are nearly home
-                e = smoother((t - 0.55) / 0.45)
-            az = a["az"] + (b["az"] - a["az"]) * e + cut.get("orbit", 0.0) * e
-            el = a["el"] + (b["el"] - a["el"]) * e
-            focal = a["focal"] + (b["focal"] - a["focal"]) * e
-            dist = a["dist"] + (b["dist"] - a["dist"]) * e
-            target = a["target"].lerp(b["target"], e)
+                em = smoother((t - 0.55) / 0.45)
+            az = a["az"] + (b["az"] - a["az"]) * em + cut.get("orbit", 0.0) * e
+            el = a["el"] + (b["el"] - a["el"]) * em + cut.get("rise", 0.0) * e
+            focal = a["focal"] + (b["focal"] - a["focal"]) * em
+            dist = (a["dist"] + (b["dist"] - a["dist"]) * em) * (1.0 + (cut.get("push", 1.0) - 1.0) * e)
+            target = a["target"].lerp(b["target"], em)
             per = None
             ex = a["explode"] + (b["explode"] - a["explode"]) * e
             if cut.get("assemble"):                                    # one step after another, each overlapping the next
                 per = {}
-                for name, row in product.rows.items():
+                for pname, row in product.rows.items():
                     lo = row["step"] / (n_steps + 1.5)
-                    per[name] = a["explode"] * (1 - smoother((t - lo) / (2.5 / (n_steps + 1.5))))
+                    per[pname] = a["explode"] * (1 - smoother((t - lo) / (2.5 / (n_steps + 1.5))))
                 ex = 0.0 if t >= 1 else ex
-            product.pose(ex, per_part=per, hide=cut.get("hide", ()), motion=cut.get("motion"),
-                         phase=cut.get("cycles", 1.0) * t)
-            fstop = b.get("fstop") if cut.get("shot") else a.get("fstop")
+            product.pose(ex, per_part=per, hide=hide, motion=cut.get("motion"), phase=cut.get("cycles", 1.0) * t)
+            fstop = cut.get("fstop", a.get("fstop") if hard else (b.get("fstop") if cut.get("shot") else a.get("fstop")))
             studio.frame([target], az, el, focal, size, target=target, dist=dist, fstop=fstop)
-            studio.light(target, az * cut.get("light_follows", 1.0), reach, dark)
+            turn = cut.get("light_from", a.get("turn", 0.0) if hard else 0.0)
+            turn = turn + (cut.get("light_to", turn) - turn) * e
+            studio.light(target, az, a["span"] if hard else reach, dark, mood, turn)
             product.pixel((36.0 / focal) / size[0])
             f += 1
+            sec, left = (i + 1) / fps, (n - i - 1) / fps
+            note = dict(f=f, black=0.0)
+            if cut.get("fade_in"):
+                note["black"] = max(note["black"], 1.0 - sec / cut["fade_in"])
+            if cut.get("fade_out"):
+                note["black"] = max(note["black"], 1.0 - left / cut["fade_out"])
+            if cut.get("caption") or cut.get("sub"):
+                wait = cut.get("caption_at", 0.15)
+                note.update(text=cut.get("caption", ""), sub=cut.get("sub", ""), title=bool(cut.get("title")), at=cut.get("caption_side"),
+                            alpha=max(0.0, min(1.0, (sec - wait) / 0.35, left / 0.3 if not cut.get("fade_out") else 1.0)))
+            notes.append(note)
             if only and not (only[0] <= f <= only[1] and (f - only[0]) % only[2] == 0):
                 continue
             s.frame_set(f)
@@ -420,7 +471,8 @@ def film(studio, product, reach):
                 continue
             bpy.ops.render.render(write_still=True)
         state = dict(b)
-        state["az"] = b["az"] + cut.get("orbit", 0.0)
+        state.update(az=b["az"] + cut.get("orbit", 0.0), el=b["el"] + cut.get("rise", 0.0), dist=b["dist"] * cut.get("push", 1.0))
+    json.dump(dict(fps=fps, size=size, dark=dark, frames=notes), open(os.path.join(frames, "notes.json"), "w"))
     print("FILM: %d frames at %d a second -> %s" % (f, fps, frames))
 
 

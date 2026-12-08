@@ -35,6 +35,15 @@
   #step .row { display:flex; gap:6px; }
   #step .row button { border:1px solid var(--line); }
   #tip { position:fixed; pointer-events:none; padding:5px 9px; border-radius:8px; font-size:12px; display:none; z-index:5; }
+  #films { position:fixed; inset:0; z-index:9; display:none; background:rgba(8,9,11,.86); backdrop-filter:blur(10px);
+           -webkit-backdrop-filter:blur(10px); flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:18px; }
+  #films.open { display:flex; }
+  #films video { max-width:min(1100px, 94vw); max-height:calc(100vh - 150px); border-radius:12px; background:#000; box-shadow:0 20px 60px rgba(0,0,0,.5); }
+  #films .tabs { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; }
+  #films button { color:#f4f4f5; border:1px solid rgba(255,255,255,.18); }
+  #films button:hover { background:rgba(255,255,255,.12); }
+  #films button.on { background:#f4f4f5; color:#111; }
+  #films .x { position:absolute; right:18px; top:16px; }
   #load { position:fixed; inset:0; display:grid; place-items:center; color:var(--soft); }
   @media (max-width:720px) { #views { display:none; } h1 { font-size:17px; } }
 </style>
@@ -52,10 +61,13 @@
   <button id="bsteps">Assembly</button>
   <button id="bmove" hidden>Show it working</button>
   <button id="bspin">Turn</button>
+  <button id="bfilms" hidden>Films</button>
   <span class="sep"></span>
   <select id="ways" aria-label="Colours"></select>
 </div>
 <div id="tip" class="panel"></div>
+<div id="films" role="dialog" aria-label="Films"><button class="x" id="filmx">Close</button>
+  <video id="player" controls playsinline loop></video><div class="tabs" id="filmtabs"></div></div>
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
 </script>
@@ -268,6 +280,24 @@ addEventListener('keydown', e => {
   if (e.key === 'e') $('bexplode').click();
   if (e.key === ' ') { e.preventDefault(); $('bspin').click(); }
 });
+
+// --- films ---------------------------------------------------------------------------
+const films = SC.films_made || [];
+if (films.length) {
+  $('bfilms').hidden = false;
+  const play = (f, b) => { $('player').src = f.file; $('player').play().catch(() => {});
+    for (const x of $('filmtabs').children) x.classList.toggle('on', x === b); };
+  for (const f of films) {
+    const b = document.createElement('button');
+    b.textContent = f.title; b.onclick = () => play(f, b);
+    $('filmtabs').appendChild(b);
+  }
+  const shut = () => { $('films').classList.remove('open'); $('player').pause(); };
+  $('bfilms').onclick = () => { $('films').classList.add('open'); if (!$('player').src) $('filmtabs').firstChild.click(); else $('player').play().catch(() => {}); };
+  $('filmx').onclick = shut;
+  $('films').onclick = e => { if (e.target === $('films')) shut(); };
+  addEventListener('keydown', e => { if (e.key === 'Escape') shut(); });
+}
 
 // --- naming what is under the pointer ----------------------------------------------
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();

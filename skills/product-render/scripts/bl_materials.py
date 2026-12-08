@@ -14,6 +14,7 @@ on a real print at arm's length. Sharp CAD edges get a small rounded highlight.
 import bpy
 
 MM = 0.001
+BEVEL_SAMPLES = 6
 
 # filament finishes: what the plastic does with light
 FINISH = {
@@ -174,7 +175,7 @@ def fdm_group():
                      b.m("MULTIPLY", on_bed, b.m("MULTIPLY", grain.outputs[0], 0.16))))
     seen_all = b.m("MAXIMUM", seen, on_bed)                  # plate grain is coarser than a layer: keep it longer
 
-    bevel = b.node("ShaderNodeBevel", samples=6)
+    bevel = b.node("ShaderNodeBevel", samples=BEVEL_SAMPLES)
     b.put(bevel.inputs["Radius"], b.m("MULTIPLY", I["Edge"], MM))
     bump = b.node("ShaderNodeBump")
     bump.inputs["Strength"].default_value = 1.0
@@ -253,7 +254,7 @@ def _principled(name, colour, rough, metal=0.0):
 
 
 def _edge(b, p, radius_mm, bump=None):
-    bev = b.node("ShaderNodeBevel", samples=6)
+    bev = b.node("ShaderNodeBevel", samples=BEVEL_SAMPLES)
     bev.inputs["Radius"].default_value = radius_mm * MM
     if bump is None:
         b.put(p.inputs["Normal"], bev.outputs["Normal"])

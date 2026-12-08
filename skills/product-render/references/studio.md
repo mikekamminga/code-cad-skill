@@ -7,6 +7,7 @@
 - **World.** Blender's own `studio.exr` at low strength, for reflections in metal and gloss.
 - Lights turn with the camera: an orbit looks like a turntable in a fixed studio.
 - Cycles, denoised, view transform "Khronos PBR Neutral".
+- `mood="drama"` is low key: a small key from the side, a strong rim from behind, almost no fill. With `backdrop="night"` and `floor="gloss"` (a film setting) the product stands in a pool of light and mirrors faintly in the floor.
 
 ## When a picture is wrong
 
