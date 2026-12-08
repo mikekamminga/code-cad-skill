@@ -13,6 +13,8 @@ Each part lies on one flat face and prints without support. Support leaves a rou
 3. **What would hang?** Turn the part so that openings face up or sideways, and what overhangs can be a 45 degree cone or chamfer.
 4. **Which face is seen?** The bed face is smooth or textured like the plate; the top face shows lines; faces above support are rough.
 
+`checks.bed_faces(shape, p)` ranks the six sides of a part by the support each would need, and a failed P101 or P102 names the sides that would need none. It knows nothing of loads: question 1 still comes first.
+
 If no face works, split the part and join the pieces (tongue and groove, pegs, screws). Splitting is the accepted way out and not a defeat. Tilting the part 45 degrees is a second way out for brackets.
 
 A wide window belongs in a part that lies down, where it is a plain hole, not in an upright wall, where its top is a bridge as long as the window is wide.

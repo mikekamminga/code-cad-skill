@@ -38,7 +38,7 @@ If FreeCAD is missing, say so and stop; do not fall back to guessing shapes with
 Do not skip a stage; each is short.
 
 1. **Brief.** What must it do, hold, survive? Where is it used (heat, sun, water, load)? Which printer and material? What may it not be bigger than? What is handled often, and by whom? Ask the owner only for what you cannot find out; state the rest as assumptions (`rep.assume`).
-2. **Bought parts.** List them in `parts.py`, one profile each, every size with its source. Read the data sheet rather than trusting memory. Mark what the owner should measure; the build prints that list ("Caliper list").
+2. **Bought parts.** List them in `parts.py`, one profile each, every size with its source. Look in the shared library of measured parts first (`cad.py parts`). Read the data sheet rather than trusting memory. Mark what the owner should measure; the build prints that list ("Caliper list").
 3. **Concept, before CAD.** Half a page for the owner: the parts, the face each prints on, how they join (and what takes the load: screws only clamp), the order of assembly, what is done by hand in daily use. Give two options when there is a real choice. For anything larger than a simple bracket, wait for the owner's word before drawing it all.
 4. **Contract.** Write `contract()` first: the requirements as checks (R001...), such as an outer size limit, air round a part, a plug's straight way in, a load on an arm. They fail now and pass when the model is right.
 5. **Model.** `python3 ${CLAUDE_SKILL_DIR}/scripts/cad.py new DIR` gives a working starter (a small board case) with the whole structure. Replace its shapes, keep its structure. Draw each part as assembled, z up. Use `cadkit.features` for what must print well: posts on cones, insert bosses, windows with cut corners, teardrop holes, screw wells with a skin.
@@ -56,6 +56,8 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/cad.py build DIR          # build, check, wr
 python3 ${CLAUDE_SKILL_DIR}/scripts/cad.py sweep DIR GAP=0.5,1,2   # one line per value: where does it stop working?
 python3 ${CLAUDE_SKILL_DIR}/scripts/cad.py accept DIR         # this build is the reference later builds are compared with
 python3 ${CLAUDE_SKILL_DIR}/scripts/cad.py review DIR         # the review document (best run inside the FreeCAD window)
+python3 ${CLAUDE_SKILL_DIR}/scripts/cad.py coupons DIR        # test pieces for calibrating a printer, with a sheet to fill in
+python3 ${CLAUDE_SKILL_DIR}/scripts/cad.py parts [NAME]       # the shared library of measured bought parts
 python3 ${CLAUDE_SKILL_DIR}/scripts/cad.py update DIR         # refresh the project's copy of cadkit from this skill
 ```
 

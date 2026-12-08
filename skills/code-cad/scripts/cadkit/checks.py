@@ -457,6 +457,21 @@ def lint_overlaps(rep, shapes, intended=()):
                      fix="two things are drawn in the same place: move one, or cut a pocket")
 
 
+def bed_faces(shape, process):
+    """How the part would print on each of its six sides, best first:
+    [(bed_face, support_mm2, bridge_mm, height_mm, contact_mm2)]. Support is
+    overhang plus ceilings in the air. Only flat sides with real contact are
+    listed. A help for choosing, not a verdict: it knows nothing of loads."""
+    out = []
+    for face in ("-z", "+z", "-x", "+x", "-y", "+y"):
+        s = sh.on_bed(shape, face)
+        r = print_report(s, process["overhang_deg"], process["lying_hole_d"])
+        if r["contact"] < 20.0:
+            continue
+        out.append((face, r["steep"] + r["floating"], r["bridge"], sh.tight_box(s).ZLength, r["contact"]))
+    return sorted(out, key=lambda t: (round(t[1]), t[2] > process["bridge_max"], t[3]))
+
+
 def lint_printing(rep, name, shape, process, bed_face=None, bed=None, level="error"):
     """P101 overhang, P102 floating ceiling, P103 bridge, P104 bed contact,
     P107 ceiling with a hole through it, P120 bed size. Returns the
@@ -480,6 +495,13 @@ def lint_printing(rep, name, shape, process, bed_face=None, bed=None, level="err
               where=r.get("pierced_at", ""), level=level,
               fix="close the hole with a skin one layer thick and push through it after "
                   "printing (features.counterbore_below), or print the part the other way up")
+    if r["steep"] >= 0.5 or r["floating"] >= 0.5:
+        better = [t for t in bed_faces(shape, process) if t[1] < 0.5 and t[2] <= process["bridge_max"]]
+        if better:
+            print("        other bed faces that need no support: %s (check the load direction first)"
+                  % ", ".join("'%s' (%.0f mm high)" % (t[0], t[3]) for t in better[:3]))
+        else:
+            print("        no side of this part prints without support as it is drawn")
     bb = sh.tight_box(s)
     tall = bb.ZLength / max(1e-6, math.sqrt(max(r["contact"], 1e-6)))
     rep.check("P104", name, "height over the root of the bed contact", tall,

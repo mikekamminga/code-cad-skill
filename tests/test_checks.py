@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "skills", "code-cad", "scripts"))
 
 from cadkit import shapes as sh, checks, features as ft, fasteners as fa, process, params, coupons
-from cadkit import slicer, strength, render, baseline
+from cadkit import slicer, strength, render, baseline, library
 from cadkit.report import Report
 from cadkit.assembly import Step, driver
 from cadkit.stack import Stack, lint_stack
@@ -216,6 +216,26 @@ with contextlib.redirect_stdout(io.StringIO()) as out:
     code = rep.finish("test", tempfile.mkdtemp())
 expect("a failed check gives exit code 1 and FAILED", code == 1 and "FAILED (1)" in out.getvalue())
 expect("a skipped check is counted, not passed", "1 not checked" in out.getvalue())
+
+print("\n== Choosing a bed face ==")
+cup = sh.cyl(0, 0, 0, 15, 20).cut(sh.cyl(0, 0, -1, 12, 19))          # a cup, mouth down
+ranked = checks.bed_faces(cup, P)
+expect("a cup drawn mouth down: the best bed face is its closed end", ranked and ranked[0][0] == "+z",
+       ", ".join("%s %.0f" % (t[0], t[1]) for t in ranked))
+
+print("\n== The shared parts library ==")
+os.environ["CADKIT_PARTS"] = tempfile.mkdtemp()
+prof = dict(label="a board", l=params.measured(50.3, "caliper"), w=params.listing(30.0), holes=[1, 2])
+library.save("my_board", prof)
+back = library.part("my_board")
+expect("a saved part comes back with its sources", back["l"] == 50.3 and back["l"].src == "measured"
+       and back["l"].note == "caliper" and back["w"].src == "listing" and back["holes"] == [1, 2])
+try:
+    library.save("my_board", prof)
+    expect("a part in the library is not replaced by accident", False)
+except ValueError:
+    expect("a part in the library is not replaced by accident", True)
+expect("as_code gives Python for parts.py", 'l=measured(50.3, \'caliper\')' in library.as_code("my_board"))
 
 print("\n== Changes since the accepted build ==")
 ref = os.path.join(tempfile.mkdtemp(), "baseline.json")

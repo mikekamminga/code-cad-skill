@@ -113,6 +113,20 @@ Tables: `SOURCES`, `TRUSTED`
 - `overrides(defaults, env=None, var='SET')` Design numbers changed from the command line: SET="WALL=2.4,ARM_L=60" freecadcmd build.py Only names that exist in `defaults` are accepted, so a typing error stops the build. Returns {name: value}.
 - `variant_name(keys, defaults, over)` A folder name for a build that differs from the default, '' for the default. A variant never overwrites the default design's files.
 
+## library
+
+`from cadkit import library`
+
+Bought parts you have measured, kept in one place for every project.
+
+- `folder()` Where the library is kept.
+- `path_of(name)` The file a profile is kept in.
+- `names()` The profiles in the library.
+- `save(name, profile, overwrite=False)` Keep a profile (a dict of sourced numbers) for other projects. An existing profile is not replaced unless overwrite is set. Returns the path.
+- `part(name)` A profile from the library, with the source of every number.
+- `as_code(name)` The profile as Python to paste into parts.py.
+- `summary()` [(name, label, numbers not yet measured)] for every profile.
+
 ## assembly
 
 `from cadkit import assembly`
@@ -149,6 +163,7 @@ Tables: `TINY`, `DIRECTIONS`
 - `tool_hits(point, towards, tool_d, length, solids)` Room for a tool: a rod of diameter tool_d from `point` (the screw head, the button, the plug) out in the direction `towards` (where the hand or the driver comes from). Returns [(name, mm3)] of what it hits.
 - `lint_solids(rep, parts, pieces=None)` G001 valid solid, G002 one piece. pieces: {name: n} for a part that is meant to be more than one solid.
 - `lint_overlaps(rep, shapes, intended=())` A201: no two things share space, except pairs that are meant to (a soft part squeezed, a screw in its thread). intended: pairs of base names, e.g. {("foot", "base_tray")}.
+- `bed_faces(shape, process)` How the part would print on each of its six sides, best first: [(bed_face, support_mm2, bridge_mm, height_mm, contact_mm2)]. Support is overhang plus ceilings in the air. Only flat sides with real contact are listed. A help for choosing, not a verdict: it knows nothing of loads.
 - `lint_printing(rep, name, shape, process, bed_face=None, bed=None, level='error')` P101 overhang, P102 floating ceiling, P103 bridge, P104 bed contact, P107 ceiling with a hole through it, P120 bed size. Returns the print_report dict.
 - `lint_thickness(rep, name, shape, process, level='warn')` P105 thin wall, P106 thin skin, measured with rays (see thickness).
 - `lint_multiples(rep, items, process)` P110 widths in whole lines, P111 heights in whole layers. items: [(part, what, value, "line" | "layer")].

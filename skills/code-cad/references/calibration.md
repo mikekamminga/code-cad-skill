@@ -58,7 +58,7 @@ The build prints a caliper list: every number of a bought part that is `listing`
 l=measured(50.3, "caliper, 12 Dec"), w=measured(30.1, "caliper, 12 Dec"),
 ```
 
-and rebuild. Because every position comes from `layout()`, the model follows. Read the checks again: a part that is 0.4 mm larger than its listing can close a gap.
+and rebuild. Because every position comes from `layout()`, the model follows. Keep a measured part for the next project: `library.save("my_board", BOARDS["my_board"])` puts it in the shared library (`~/.cadkit/parts`), `library.part("my_board")` reads it back, and `cad.py parts` lists what is there. Read the checks again: a part that is 0.4 mm larger than its listing can close a gap.
 
 Things a listing rarely gives and a caliper must: where a connector sits on a board and how far it sticks out, the height of the tallest part, the real diameter of a "30 mm" fan hole pattern, the room a plug's housing needs.
 

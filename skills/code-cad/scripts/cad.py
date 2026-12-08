@@ -10,6 +10,8 @@
                                       (no pictures, no slicer): one line each
     python3 cad.py coupons OUT_DIR    write the calibration test pieces (STL files,
                                       a picture, the sheet to fill in)
+    python3 cad.py parts [NAME]       the shared library of measured bought parts:
+                                      list it, or print one profile as Python
     python3 cad.py update [DIR]       refresh DIR/cadkit from this skill
     python3 cad.py doctor             what is installed on this computer
 
@@ -128,6 +130,21 @@ def update(folder):
     return 0
 
 
+def parts(name=None):
+    sys.path.insert(0, HERE)
+    from cadkit import library
+    if name:
+        print(library.as_code(name))
+        return 0
+    rows = library.summary()
+    print("Parts library: %s" % library.folder())
+    for n, label, todo in rows:
+        print("  %-24s %-50s %s" % (n, label[:50], "%d not measured" % todo if todo else "all measured"))
+    if not rows:
+        print("  (empty: library.save(name, profile) in a project keeps a measured part)")
+    return 0
+
+
 def doctor():
     exe = freecad()
     print("freecadcmd: %s" % (exe or "NOT FOUND (needed)"))
@@ -159,6 +176,8 @@ def main(argv):
         return new(os.path.abspath(arg))
     if cmd == "update":
         return update(os.path.abspath(arg))
+    if cmd == "parts":
+        return parts(argv[2] if len(argv) > 2 else None)
     if cmd == "doctor":
         return doctor()
     print("unknown command %r\n%s" % (cmd, __doc__))
