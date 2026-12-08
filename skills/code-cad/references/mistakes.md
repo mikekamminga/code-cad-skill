@@ -35,6 +35,8 @@ These come from real projects built this way (cases for electronics, mounts, a s
 | A wide window in an upright wall: its top is a bridge as long as the window is wide | P103; put the window in a part that lies down, or `ft.window_x` |
 | A screw well that opens downward: its ceiling is a ring in the air | P107; `ft.counterbore_below` |
 | A plain post on a floor: it breaks at the first layer line | `ft.boss`, `ft.insert_boss` |
+| A strength sum on the solid section for a part the slicer prints with two walls and thin infill: the real stress is about double | `lint_beam(shell=...)`, or `walls` and `infill` in `PRINT`; compare the slicer's grams with the solid weight |
+| A straight recess for a screw head in a hole that lies on its side: its roof hangs | P101; `ft.countersink` is one cone |
 | A hook or clip standing up: it bends across its layers and snaps | Bed face chosen by load first; S310, S311 with `along=False` show the cost |
 | A wall 2.5 lines wide: printed as 2 with a gap | P110; `process.lines(p, n)` |
 | A fit height of 1.9 mm with 0.2 mm layers | P111; `process.layers(p, h)` |
@@ -59,6 +61,7 @@ These come from real projects built this way (cases for electronics, mounts, a s
 
 | Mistake | What catches it |
 | --- | --- |
+| A project building with an old copy of the library, without a check that was added since | `cad.py build` prints a note when the project's `cadkit` differs from the skill's; `cad.py update DIR` |
 | A build that "passed" because the script crashed and FreeCAD exited 0 | `cad.py build`: no RESULT line is exit 2 |
 | Output lost when the build's output was piped to a file | `sys.stdout.flush()` before `sys.exit` (in the starter) |
 | The FreeCAD window showing the model from before the last edit | `review.py` clears the loaded modules first |

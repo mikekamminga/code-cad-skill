@@ -53,7 +53,7 @@ class Report:
             shown = ("%d" % value if whole else "%.2f" % value) + (" " + unit if unit else "")
         else:
             shown = str(value)
-        line = "  %-5s %-4s %-18s %-46s %12s" % (status, rule, part[:18], what[:46] if ok else what, shown)
+        line = "  %-5s %-4s %-18s %-46s %12s" % (status, rule, part[:18], what, shown)
         if limit:
             line += "  (%s)" % limit
         print(line)

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """One command for a code-CAD project.
 
-    python3 cad.py new DIR            start a project in DIR from the template
+    python3 cad.py new DIR [EXAMPLE]  start a project in DIR from the starter (a board
+                                      case), or from an example: wall-hook
     python3 cad.py build [DIR]        run DIR/build.py in FreeCAD, quietly
     python3 cad.py review [DIR]       run DIR/review.py (the review document)
     python3 cad.py accept [DIR]       build, and make this build the reference
@@ -50,6 +51,27 @@ def freecad():
     return None
 
 
+def _digest(folder):
+    import hashlib
+    h = hashlib.sha256()
+    for name in sorted(os.listdir(folder)):
+        if name.endswith(".py"):
+            with open(os.path.join(folder, name), "rb") as fh:
+                h.update(name.encode() + b"\0" + fh.read())
+    return h.hexdigest()
+
+
+def stale(folder):
+    """A line to print if the project's copy of cadkit is not the skill's."""
+    mine = os.path.join(folder, "cadkit")
+    if not os.path.isdir(mine) or os.path.abspath(mine) == os.path.join(HERE, "cadkit"):
+        return ""
+    if _digest(mine) == _digest(os.path.join(HERE, "cadkit")):
+        return ""
+    return ("note: this project's cadkit differs from the skill's (newer checks may be missing): "
+            "python3 %s update %s" % (os.path.abspath(__file__), folder))
+
+
 def build(folder, script="build.py", env=None, quiet=False, lines=None):
     exe = freecad()
     if not exe:
@@ -74,6 +96,8 @@ def build(folder, script="build.py", env=None, quiet=False, lines=None):
         if line.startswith(("RESULT:", "REVIEW:")):
             result = line
     p.wait()
+    if not quiet and stale(folder):
+        print(stale(folder))
     if result is None:
         result = "RESULT: the script ended without a RESULT line (it crashed or was stopped): FAILED"
         if lines is not None:
@@ -107,11 +131,17 @@ def sweep(folder, spec):
     return worst
 
 
-def new(folder):
+def new(folder, example=None):
     if os.path.exists(folder) and os.listdir(folder):
         print("%s exists and is not empty; nothing written" % folder)
         return 1
+    examples = os.path.join(SKILL, "assets", "examples")
+    if example and not os.path.isdir(os.path.join(examples, example)):
+        print("no example %r (have: %s)" % (example, ", ".join(sorted(os.listdir(examples)))))
+        return 1
     shutil.copytree(os.path.join(SKILL, "assets", "template"), folder, dirs_exist_ok=True)
+    if example:     # an example is the starter with its own model.py and parts.py
+        shutil.copytree(os.path.join(examples, example), folder, dirs_exist_ok=True)
     update(folder)
     print("New project in %s\n  1. parts.py: the bought parts and where each number comes from\n"
           "  2. model.py: PRINT and steps() first, then the shapes\n"
@@ -173,7 +203,7 @@ def main(argv):
     if cmd == "sweep":
         return sweep(os.path.abspath(arg), argv[3] if len(argv) > 3 else "")
     if cmd == "new":
-        return new(os.path.abspath(arg))
+        return new(os.path.abspath(arg), argv[3] if len(argv) > 3 else None)
     if cmd == "update":
         return update(os.path.abspath(arg))
     if cmd == "parts":

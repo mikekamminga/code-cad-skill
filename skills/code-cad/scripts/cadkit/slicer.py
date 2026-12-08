@@ -67,7 +67,8 @@ def list_profiles(kind, contains="", app=None):
     if not root:
         return []
     return sorted(f[:-5] for f in os.listdir(os.path.join(root, kind))
-                  if f.endswith(".json") and contains.lower() in f.lower())
+                  if f.endswith(".json") and contains.lower() in f.lower()
+                  and "template" not in f and not f.startswith("fdm_"))
 
 
 def flatten(kind, name, app=None, _root=None):
@@ -125,7 +126,7 @@ def _gcode_facts(path):
 
 def slice_stl(stl, out_dir, machine, process, filament, filaments=1, app=None,
               timeout=300, extra=(), support=True, bed_type="Textured PEI Plate",
-              bridge_max=10.0):
+              bridge_max=10.0, settings=None):
     """Slice one STL (already lying the way it prints) and report.
 
     machine, process, filament   names of system profiles (see list_profiles)
@@ -135,6 +136,8 @@ def slice_stl(stl, out_dir, machine, process, filament, filaments=1, app=None,
     support     True: let the slicer add support where IT thinks the part needs
                 it. Any support line in the result then means the slicer does
                 not agree that the part prints without (support_lines > 0).
+    settings    process settings to change, by the slicer's own names:
+                dict(wall_loops=4, sparse_infill_density="30%")
     bridge_max  bridges up to this length (mm) are left without support, as
                 the process profile allows them; the slicer's own default is
                 to support every bridge
@@ -155,6 +158,8 @@ def slice_stl(stl, out_dir, machine, process, filament, filaments=1, app=None,
         proc = flatten("process", process, app)
         proc["enable_support"] = "1" if support else "0"
         proc["max_bridge_length"] = "%g" % bridge_max
+        for key, value in (settings or {}).items():     # e.g. wall_loops, sparse_infill_density
+            proc[key] = str(value)
         fil = flatten("filament", filament, app)
         files = {}
         for tag, data in (("machine", mach), ("process", proc), ("filament", fil)):

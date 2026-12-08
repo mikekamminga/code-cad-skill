@@ -29,8 +29,12 @@ Step("Board screws", ["screw_board_1", "screw_board_2", "screw_board_3", "screw_
 - `add`: the names of the shapes that go on in this step (printed parts, stand-ins, hardware). A name stands for all its numbered copies.
 - `along`: the direction the part moves as it goes on (`"-z"` is lowered from above). `travel`: how far out it starts.
 - `tools`: `driver(name, at, from_dir, d, length)`; `at` is the list of points where the tool's tip must reach, `from_dir` the side the tool comes from. Make `d` the thickest part of the tool that enters, and `length` what must stay free behind the tip.
-- `hold`: what keeps the parts in place after this step. If the answer is "a hand", change the design.
+- `hold`: what keeps the parts in place after this step. If the answer is "a hand", change the design, with one exception: a single part held against a wall or a ceiling until its first screw bites. Say so in `hold`.
 - `along=None` with `why="..."` for a move that is not straight (hooked in, flexed, threaded through). It is reported; say it to the owner.
+
+Surroundings and use are steps too. For something fixed to a wall, the wall is the first step (a stand-in, listed in `CONTEXT` so it is drawn pale) and the part moves onto it. What the owner does every day (hanging the cable, sliding the phone in, opening the lid) is a last step with the thing carried as a stand-in: A210 then proves that it goes on and comes off.
+
+`driver()` is one rod, by default 6 mm thick and 60 mm long, which suits a hex key. For a screwdriver give the handle's or bit holder's size; for a drill add a second, thicker rod further back (`checks.tool_hits` with the chuck's diameter).
 
 The build then proves each step: A210 moves the part in along its direction past everything already placed, A211 puts the tool in.
 

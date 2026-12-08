@@ -12,6 +12,9 @@ real project must do; replace its shapes, keep its structure:
   PRINT       how each printed part lies on the bed, and in what
   steps()     the assembly order: what goes on, from where, with which tool
   contract()  what the thing must do, as checks
+  TITLE, SLICER, CUT_AXIS, CONTEXT, profiles(), bom()
+              what build.py needs to know about this project; build.py
+              itself is the same for every project
 
 Order of work (see the skill): fill in parts.py, write PRINT and steps()
 FIRST, then draw.
@@ -26,10 +29,21 @@ from cadkit.stack import Stack, lint_stack
 
 import parts as bought
 
+TITLE = "board case"
+
 PROCESS = process.get("fdm_04")         # process.tuned(...) once you have measured your printer
 PRINTER = process.PRINTERS["bambu_h2d"]
 INSERT_BOARD = fa.insert("M2.5", "generic")
 INSERT_LID = fa.insert("M3", "generic")
+
+# The slicer's own names for this printer, process and each material used in
+# PRINT (python3 <skill>/scripts/cadkit/slicer.py lists them). Keep in step
+# with PROCESS and PRINTER.
+SLICER = dict(machine="Bambu Lab H2D 0.4 nozzle", process="0.20mm Standard @BBL H2D",
+              filament={"PETG": "Generic PETG @BBL H2D", "TPU": "Bambu TPU 95A HF @BBL H2D 0.4 nozzle"})
+
+CUT_AXIS, CUT_AT = "x", 0.0     # the plane of the cut-open picture: through what matters
+CONTEXT = ()                    # names of stand-ins that are surroundings (a wall, a load): drawn pale
 
 DEFAULTS = dict(
     WALL_LINES=5,           # side walls, in printed lines
@@ -47,6 +61,9 @@ DEFAULTS = dict(
     MAX_L=90.0,             # the case may not be longer than this (a requirement)
 )
 
+# Per printed part: the face on the bed, the material, how many. Optional:
+# walls=4, infill=30 (per cent) where strength needs more than the slicer's
+# standard; they are passed to the slicer and shown in the parts list.
 PRINT = {
     "base": dict(bed_face="-z", material="PETG", count=1),
     "lid": dict(bed_face="+z", material="PETG", count=1),   # top face on the bed: its best face
@@ -234,3 +251,18 @@ def insert_holes(L):
     dl, db = process.hole_d(p, float(INSERT_LID["hole"])), process.hole_d(p, float(INSERT_BOARD["hole"]))
     return [("base", [(x, y, L["z_top"] - 2.0, dl) for x, y in L["columns"]], float(INSERT_LID["wall"])),
             ("base", [(x, y, L["z_board"] - 2.0, db) for x, y in L["board_holes"]], float(INSERT_BOARD["wall"]))]
+
+
+def profiles(L):
+    """The bought-part profiles this build uses, for the list of what is not
+    yet measured: {name: profile}."""
+    return {"BOARD." + L["keys"]["BOARD"]: L["board"]}
+
+
+def bom(L, b):
+    """What to buy. Printed parts are added by the build."""
+    b.buy("Heat-set insert M2.5", 4, "fastener")
+    b.buy("Heat-set insert M3", 4, "fastener")
+    b.buy("%s x %g cap screw" % (L["SCREW_BOARD"], L["SCREW_BOARD_LEN"]), 4, "fastener")
+    b.buy("%s x %g cap screw" % (L["SCREW_LID"], L["SCREW_LID_LEN"]), 4, "fastener")
+    b.buy(L["board"]["label"], 1, "part")

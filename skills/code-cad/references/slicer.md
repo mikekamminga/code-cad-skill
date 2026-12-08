@@ -17,7 +17,7 @@ The shape checks (P rules) reason about faces. The slicer is the program that wi
 
 ## Choosing profiles
 
-In `build.py`:
+In `model.py`:
 
 ```python
 SLICER = dict(machine="Bambu Lab H2D 0.4 nozzle", process="0.20mm Standard @BBL H2D",
@@ -30,7 +30,9 @@ The names must be system profiles of the installed slicer. List them:
 python3 <skill>/scripts/cadkit/slicer.py
 ```
 
-or in Python: `slicer.list_profiles("machine", "0.4 nozzle")`, `slicer.list_profiles("filament", "PETG")`. Keep `SLICER`, `PROCESS` and `PRINTER` in step: the same nozzle, layer height and printer. Ask the owner which printer and filament they have; do not assume.
+or in Python: `slicer.list_profiles("machine", "0.4 nozzle")`, `slicer.list_profiles("filament", "PETG")`. Names differ by printer: for the H2D the process and filaments end in `@BBL H2D`; for the X1 Carbon the process is `0.20mm Standard @BBL X1C` and the filament plain `Generic PETG`. If X501 says a profile does not exist, list and pick. Keep `SLICER`, `PROCESS` and `PRINTER` in step: the same nozzle, layer height and printer. Ask the owner which printer and filament they have; do not assume.
+
+A row of `PRINT` may ask for more than the standard: `dict(bed_face="-y", material="PETG", count=1, walls=6, infill=40)`. The build passes that to the slicer (`wall_loops`, `sparse_infill_density`) and writes it in `bom.md`, so the time and weight are for the part as it must be printed. The owner has to set the same in their slicer.
 
 ## Reading the result
 

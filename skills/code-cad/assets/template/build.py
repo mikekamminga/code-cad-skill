@@ -30,9 +30,20 @@ from cadkit.process import MATERIALS
 import parts as bought
 import model
 
-# The slicer profiles that match PROCESS and PRINTER in model.py.
-SLICER = dict(machine="Bambu Lab H2D 0.4 nozzle", process="0.20mm Standard @BBL H2D",
-              filament={"PETG": "Generic PETG @BBL H2D", "TPU": "Bambu TPU 95A HF @BBL H2D 0.4 nozzle"})
+# This file is the same for every project: what differs is in model.py
+# (TITLE, SLICER, PRINT, CUT_AXIS, CONTEXT, profiles(), bom(), contract()).
+# Add a check here only when this project has a risk the standard ones miss.
+SLICER = model.SLICER
+
+
+def slicer_settings(row):
+    """walls= and infill= of a PRINT row, by the slicer's own names."""
+    out = {}
+    if row.get("walls"):
+        out["wall_loops"] = int(row["walls"])
+    if row.get("infill"):
+        out["sparse_infill_density"] = "%g%%" % row["infill"]
+    return out
 
 
 def main():
@@ -41,7 +52,7 @@ def main():
     variant = params.variant_name(L["keys"], bought.CHOICES, over)
     out = os.path.join(HERE, "out", variant) if variant else os.path.join(HERE, "out")
     p = L["p"]
-    rep = Report("board case" + (" " + variant if variant else ""))
+    rep = Report(model.TITLE + (" " + variant if variant else ""))
 
     P, S, H = model.printed(L), model.stand_ins(L), model.hardware(L)
     everything = dict(P, **S, **H)
@@ -75,12 +86,15 @@ def main():
         row = model.PRINT[checks.base_name(name)]
         checks.lint_printing(rep, name, s, p, row["bed_face"], bed)
         checks.lint_thickness(rep, name, s, p)
-    checks.lint_multiples(rep, model.thin_features(L), p)
-    for name, holes, wall in model.insert_holes(L):
+    if hasattr(model, "thin_features"):
+        checks.lint_multiples(rep, model.thin_features(L), p)
+    else:
+        rep.not_checked("P110", "all", "thin features in whole lines and layers", "model.py has no thin_features()")
+    for name, holes, wall in (model.insert_holes(L) if hasattr(model, "insert_holes") else ()):
         checks.lint_inserts(rep, name, P[name], holes, wall)
 
     rep.section("Not yet measured")
-    rows = checks.lint_unverified(rep, {"BOARD." + L["keys"]["BOARD"]: L["board"]})
+    rows = checks.lint_unverified(rep, model.profiles(L))
     todo = process.uncalibrated(p)
     rep.check("M402", "printer", "fit numbers of the process profile not measured on this printer",
               len(todo), not todo, unit="", level="warn", where=", ".join(t[0] for t in todo),
@@ -107,7 +121,8 @@ def main():
             row = model.PRINT[checks.base_name(name)]
             r = slicer.slice_stl(stl, os.path.join(out, "slice", name), SLICER["machine"],
                                  SLICER["process"], SLICER["filament"][row["material"]],
-                                 bridge_max=float(model.PROCESS["bridge_max"]))
+                                 bridge_max=float(model.PROCESS["bridge_max"]),
+                                 settings=slicer_settings(row))
             slicer.lint_slice(rep, name, r)
             sliced[name] = r
 
@@ -115,18 +130,18 @@ def main():
         row = model.PRINT[checks.base_name(name)]
         r = sliced.get(name, {})
         grams = r.get("grams") or checks.mass(s, float(MATERIALS[row["material"]]["density"]), 0.2, 1.7)
-        bom.print_(name, row["count"], row["material"], grams, row["bed_face"], r.get("minutes"))
-    bom.buy("Heat-set insert M2.5", 4, "fastener")
-    bom.buy("Heat-set insert M3", 4, "fastener")
-    bom.buy("%s x %g cap screw" % (L["SCREW_BOARD"], L["SCREW_BOARD_LEN"]), 4, "fastener")
-    bom.buy("%s x %g cap screw" % (L["SCREW_LID"], L["SCREW_LID_LEN"]), 4, "fastener")
-    bom.buy(L["board"]["label"], 1, "part")
+        how = ", ".join(t for t in ("%d walls" % row["walls"] if row.get("walls") else "",
+                                    "%g %% infill" % row["infill"] if row.get("infill") else "") if t)
+        bom.print_(name, row["count"], row["material"], grams, row["bed_face"], r.get("minutes"), how)
+    model.bom(L, bom)
     bom.write(out)
 
     if os.environ.get("NO_PREVIEW"):
         print("  (no pictures: NO_PREVIEW is set)")
     else:
-        render.standard_views(everything, model.COLOURS, os.path.join(out, "view_assembled.png"), steps=steps)
+        render.standard_views(everything, model.COLOURS, os.path.join(out, "view_assembled.png"), steps=steps,
+                              cut_axis=getattr(model, "CUT_AXIS", "x"), cut_at=getattr(model, "CUT_AT", 0.0),
+                              printed=set(model.PRINT), context=getattr(model, "CONTEXT", ()))
         render.print_views(P, model.PRINT, p, os.path.join(out, "view_print.png"))
         print("  view_assembled.png, view_print.png  <- LOOK AT THESE")
 

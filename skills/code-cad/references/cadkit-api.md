@@ -10,7 +10,8 @@ Written by `tools/make_api.py` from the docstrings; do not edit by hand. Lengths
 
 Solid shapes and moves, on FreeCAD's Part module.
 
-Tables: `EPS`, `BED_FACES`
+- table `EPS`: 1e-06
+- table `BED_FACES`: keys: None, , -z, +z, flip, -y, +y, -x, +x
 
 - `box(x0, y0, z0, dx, dy, dz)` Box from its lowest corner.
 - `cbox(cx, cy, z0, dx, dy, dz)` Box centred on (cx, cy), standing on z0.
@@ -40,6 +41,9 @@ Tables: `EPS`, `BED_FACES`
 - `rotated(shape, axis, angle_deg, about=(0, 0, 0))` axis: 'x', 'y', 'z' or a vector.
 - `mirrored(shape, plane='x')` Mirror in the plane x = 0 ('x'), y = 0 ('y') or z = 0 ('z').
 - `on_bed(shape, bed_face=None, centre=True)` The part the way it lies on the print bed: the face that points in the direction `bed_face` in the assembly ('-z', '+z', '-x', '+x', '-y', '+y') is turned down and set on z = 0. With centre, x and y are centred too.
+- `from_bed(shape, bed_face=None, centre=True)` A function that takes a point (x, y, z) on the part as it lies on the bed (see on_bed) back to where that point is in the assembly.
+- `aimed(shape, to='+x', at=(0, 0, 0))` A shape drawn standing on the origin (pointing +z) turned to point along `to` ('+x', '-x', '+y', '-y', '+z', '-z') and moved to `at`. For features that the library draws upright: a screw hole into a side wall.
+- `chamfer_rim(shape, face='-z', size=0.5, what='')` Chamfer every edge that lies in the outermost flat side of the shape in the direction `face`: the rim on the bed, for a part of any outline (rbox has its own). Raises ShapeError if FreeCAD cannot do it.
 - `tight_box(shape)` Bounding box that follows the shape. The plain BoundBox can be several mm too large around cones, fillets and turned parts.
 - `size(shape)` (x, y, z) of the tight box round the shape.
 
@@ -52,6 +56,7 @@ Ready-made features that are already drawn for printing.
 - `boss(x, y, z0, d, h, root=1.5)` SOLID. A post with a 45 degree cone at its foot. A plain post meets the floor in one layer line and breaks there; the cone spreads the joint and prints without support. Prints standing up (foot down).
 - `insert_boss(x, y, z0, h, ins, p, root=1.5)` (SOLID, CUTTER). A boss for a heat-set insert melted in from the top: wide enough for the maker's minimum wall, on a cone. ins: fasteners.insert().
 - `insert_hole(x, y, z_open, ins, p, down=True)` CUTTER. The blind hole for a heat-set insert, straight and without a chamfer, one mm deeper than the insert. z_open is the face the insert is melted in from; down=True means the hole runs downward from it.
+- `countersink(d, head_d, length, head_angle=90.0, sink=0.4)` CUTTER, drawn on the origin: the hole for a countersunk screw whose head faces +z. One cone, `sink` deeper than the head needs (so the head ends up just under the face; a straight recess instead would be a roof in the air when the hole lies on its side), and the hole for the thread down to z = -length. Turn it and put it in place with sh.aimed(cutter, to, at): `to` is the side the head faces, `at` the point where the hole meets the face. A 90 degree cone lying on its side is a 45 degree roof and prints without support.
 - `screw_hole(x, y, z0, h, size, p)` CUTTER. A clearance hole for a screw, upright.
 - `counterbore_above(x, y, z_top, size, depth, through, p, slack=0.7)` CUTTER. A well for a cap screw's head that opens UPWARD, with the clearance hole below it. Prints as it is.
 - `counterbore_below(x, y, z_bottom, size, depth, through, p, slack=0.7)` CUTTER. A well for a screw's head that opens DOWNWARD (the screw goes in from below). Its ceiling would be a ring hanging in the air, so one layer of plastic is left across the screw hole: the ceiling is then a plain bridge, and the screw pushes through the skin the first time.
@@ -71,8 +76,11 @@ Ready-made features that are already drawn for printing.
 
 Screws, nuts and heat-set inserts as data.
 
-Tables: `SCREWS`, `INSERTS`
+- table `SCREWS`: keys: M2, M2.5, M3, M4, M5, M6
+- table `INSERTS`: keys: cnc_kitchen, ruthex, generic
+- table `WOOD_SCREWS`
 
+- `wood_screw(size)` A countersunk wood screw by its diameter ('4', '4.5'): d, clear, head_d, head_angle. All but d are assumed: measure your screws.
 - `screw(size)` The sizes of a metric cap screw: d, clear (hole it passes), head_d, head_h, key, nut_af, nut_h, pitch.
 - `insert(size, brand='generic', length=None)` An insert's numbers, with `length` and `depth` (the blind hole: length + 1) filled in.
 
@@ -82,7 +90,11 @@ Tables: `SCREWS`, `INSERTS`
 
 How a part is made: the numbers a design is held to.
 
-Tables: `CALIBRATE`, `FDM_04`, `PROCESSES`, `MATERIALS`, `PRINTERS`
+- table `CALIBRATE`: clearance_snug, clearance_slide, clearance_loose, hole_comp, contour_comp, bridge_max, overhang_deg
+- table `FDM_04`: keys: kind, label, nozzle, line, layer, overhang_deg, bridge_max, bridge_clean, lying_hole_d, min_lines, min_wall, wall, min_skin, min_hole_d, min_pin_d, post_ratio, bed_chamfer, tall_ratio, text_stroke, clearance_snug, clearance_slide, clearance_loose, clearance_in_place, hole_comp, contour_comp, tolerance, z_strength, insert_infill
+- table `PROCESSES`: keys: fdm_04
+- table `MATERIALS`: keys: PETG, PLA, ASA, TPU
+- table `PRINTERS`: keys: bambu_h2d, bambu_x1c, prusa_mk4
 
 - `guide(value, note='')` From published design guides: good to design with, not yet measured on this printer.
 - `get(name='fdm_04')` A process profile by name.
@@ -99,12 +111,14 @@ Tables: `CALIBRATE`, `FDM_04`, `PROCESSES`, `MATERIALS`, `PRINTERS`
 
 Numbers that know where they came from, and choosing between profiles.
 
-Tables: `SOURCES`, `TRUSTED`
+- table `SOURCES`: measured, datasheet, standard, derived, brief, guide, listing, assumed
+- table `TRUSTED`: measured, datasheet, standard, derived, brief
 
 - class `Dim` A float with a source and an optional note.
 - `measured(value, note='')` Measured on the real part (say with what, and when, in the note).
 - `datasheet(value, note='')` From the maker's drawing or datasheet (name it in the note).
 - `standard(value, note='')` Fixed by a standard.
+- `brief(value, note='')` Fixed by the brief: the owner asked for this number (a load, a size limit, an opening). Nothing to measure; it is theirs to change.
 - `listing(value, note='')` From a shop listing or its picture. Often rounded or wrong.
 - `assumed(value, note='')` From memory or a guess. Measure before printing what depends on it.
 - `source_of(value)` Where a number comes from ('measured', ..., or 'unlabelled').
@@ -133,7 +147,7 @@ Bought parts you have measured, kept in one place for every project.
 
 The assembly order, written once and used three times.
 
-Tables: `DEFAULT_TRAVEL`
+- table `DEFAULT_TRAVEL`: 40.0
 
 - class `Step(title, add, along='-z', travel=DEFAULT_TRAVEL, tools=(), text='', why='', hold='')` One step of the assembly.
 - `driver(name, at, from_dir, d=6.0, length=60.0, ignore=())` A tool entry for Step(tools=[...]).
@@ -145,7 +159,8 @@ Tables: `DEFAULT_TRAVEL`
 
 Measuring a design: does it fit together, and can it be printed?
 
-Tables: `TINY`, `DIRECTIONS`
+- table `TINY`: 0.001
+- table `DIRECTIONS`: keys: +x, -x, +y, -y, +z, -z
 
 - `base_name(name)` 'screw_tray_3' -> 'screw_tray': the part a numbered copy belongs to.
 - `boxes_apart(a, b, gap=0.0)` True if the bounding boxes are further apart than gap: a cheap test before an exact one.
@@ -157,7 +172,7 @@ Tables: `TINY`, `DIRECTIONS`
 - `mesh_tris(shape, lin=0.1, ang=0.35)` The shape as an array of triangles, shape (n, 3, 3).
 - `thickness(shape, samples=1500, most=8.0, lin=0.08)` Wall thickness where two faces lie back to back, found with rays.
 - `straight_through(shape, u0, u1, v0, v1, du=0.2, dv=0.1, along='z', beyond=None)` How many straight rays cross a window without touching `shape`: is a lens's view, an air path or a light path really open?
-- `print_report(shape, overhang_deg=45.0, lying_hole_d=12.0)` How a part prints as it lies (z = 0 on the bed), from its faces.
+- `print_report(shape, overhang_deg=45.0, lying_hole_d=12.0, back=None)` How a part prints as it lies (z = 0 on the bed), from its faces.
 - `direction(d)` A unit vector from '+x' ... '-z' or from an (x, y, z).
 - `insertion_hits(shape, along, travel, placed, start=0.4)` Can a part reach its place? It is drawn back against its direction of travel and brought in again; on the way it must touch nothing that is already there.
 - `tool_hits(point, towards, tool_d, length, solids)` Room for a tool: a rod of diameter tool_d from `point` (the screw head, the button, the plug) out in the direction `towards` (where the hand or the driver comes from). Returns [(name, mm3)] of what it hits.
@@ -178,12 +193,12 @@ Tables: `TINY`, `DIRECTIONS`
 Quick strength sums for printed arms, clips and posts.
 
 - `allowed_stress(material, along=True, safety=3.0)` MPa a part may see. safety 3 covers print quality, notches and time under load; use more for something that hurts when it breaks.
-- `beam_stress(force_n, length, width, thickness)` Largest bending stress (MPa) in a flat arm held at one end with the load at the other. thickness is the size in the direction of the load.
+- `beam_stress(force_n, length, width, thickness, shell=None)` Largest bending stress (MPa) in a flat arm held at one end with the load at the other. thickness is the size in the direction of the load. shell: count only an outer skin this thick (mm), as if the inside were empty: the honest sum for a part printed with a few walls and thin infill.
 - `beam_deflection(force_n, length, width, thickness, material)` How far the end of that arm moves, mm.
 - `snap_strain(deflection, length, thickness, tapered=False)` Strain at the root of a snap arm bent by `deflection` at its tip (a fraction: 0.02 is 2 %). tapered: thickness falls to half at the tip, which lets the arm bend 60 % further for the same strain.
 - `allowed_strain(material, along=True, repeated=True)` Strain a flexing arm may see. Halved across the layers; 60 % of the one-time value for a clip that is used again and again.
-- `lint_beam(rep, part, what, force_n, length, width, thickness, material, along=True, safety=3.0)` S310: bending stress in an arm against the material's design value.
-- `lint_snap(rep, part, what, deflection, length, thickness, material, along=True, tapered=False, repeated=True)` S311: strain in a snap arm against what the material takes.
+- `lint_beam(rep, part, what, force_n, length, width, thickness, material, along=True, safety=3.0, shell=None, rule='S310')` S310: bending stress in an arm against the material's design value. Without `shell` the section is taken as solid: then print it solid there (walls and infill in PRINT), or give shell= the wall thickness you print.
+- `lint_snap(rep, part, what, deflection, length, thickness, material, along=True, tapered=False, repeated=True, rule='S311')` S311: strain in a snap arm against what the material takes.
 
 ## stack
 
@@ -234,15 +249,18 @@ What changed since the build you last accepted.
 
 Pictures without a window (matplotlib inside freecadcmd), and files.
 
-Tables: `GREY`, `PROBLEM`, `BRIDGE`, `BED`
+- table `GREY`: 0.62, 0.63, 0.66
+- table `PROBLEM`: 0.9, 0.16, 0.13
+- table `BRIDGE`: 0.98, 0.66, 0.1
+- table `BED`: 0.25, 0.55, 0.85
 
 - `triangles(shape, max_edge=6.0, lin=0.2)` Triangles of a shape, none with an edge longer than max_edge (long triangles are drawn in the wrong order by matplotlib).
-- `picture(panels, path, cols=2, size=(6.4, 5.6), dpi=110)` Write one PNG with a panel per view.
-- `coloured(shapes, colours, skip=())` [(shape, colour)] from {name: shape}; a colour is found by the longest key of `colours` the name starts with.
+- `picture(panels, path, cols=2, size=(6.4, 5.6), dpi=110, note=None, plain_axes=False)` Write one PNG with a panel per view. panels: [(title, items, elevation, azimuth)]. note: text for the second title line in place of the size of everything drawn. plain_axes: draw the axis mark in dark grey (where red already means something).
+- `coloured(shapes, colours, skip=(), context=())` [(shape, colour)] from {name: shape}; a colour is found by the longest key of `colours` the name starts with. Names starting with an entry of `context` (a wall, the thing carried) are drawn pale, so the design stands out.
 - `cut_open(shapes, axis='x', at=0.0, keep='-')` {name: shape} with one half cut away, for a look inside. keep='-' keeps the side below `at` on that axis.
 - `exploded(shapes, steps, gap=30.0)` {name: shape} with every assembly step's parts drawn back against the direction they go on in; later steps further out. Made from the same Step list as the checks.
 - `print_item(shape_on_bed, overhang_deg=45.0, colour=GREY)` A part as it lies on the bed with its printing problems painted on: red needs support, amber is a flat ceiling (a bridge), blue lies on the bed. Returns an item for picture().
-- `standard_views(shapes, colours, path, title='', steps=None, cut_axis='x')` The pictures every build makes: front and rear, cut open, exploded.
+- `standard_views(shapes, colours, path, title='', steps=None, cut_axis='x', cut_at=0.0, printed=None, context=())` The pictures every build makes: front and rear, cut open, exploded. printed: names of the printed parts; the title then gives their size and not that of everything drawn. context: names drawn pale (see coloured). cut_axis, cut_at: the plane of the cut-open view; pick one that goes through what matters.
 - `print_views(parts, print_table, process, path, cols=4)` One panel per printed part as it lies on the bed, seen from below at an angle so the faces that matter show. Red: needs support. Amber: bridge. Blue: on the bed.
 - `export_part(shape, out_dir, name, bed_face=None, lin=0.05)` STEP as assembled (for other CAD), STL as it lies on the bed (for the slicer: it opens the right way up). Returns the STL path.
 - `save_fcstd(shapes, path, doc_name='model')` A plain FreeCAD document with every shape, saved and closed.
@@ -253,7 +271,10 @@ Tables: `GREY`, `PROBLEM`, `BRIDGE`, `BED`
 
 A FreeCAD document for a person to look at: assembled, exploded, cut open, one view per assembly step, and every part as it lies on the print bed.
 
-Tables: `NEW`, `NEW_FASTENER`, `EARLIER`, `FASTENERS`
+- table `NEW`: 1.0, 0.5, 0.05
+- table `NEW_FASTENER`: 0.1, 0.4, 0.95
+- table `EARLIER`: 0.8, 0.81, 0.83
+- table `FASTENERS`: screw, insert, nut, washer, bolt
 
 - class `Board(doc)` Adds shapes to a document in groups, with colour where there is a window.
   - `.group(label, parent=None)` A folder in the document tree.
@@ -267,14 +288,16 @@ Tables: `NEW`, `NEW_FASTENER`, `EARLIER`, `FASTENERS`
 
 The slicer as a second opinion.
 
-Tables: `APPS`, `SUPPORT_FEATURES`, `RISK_FEATURES`
+- table `APPS`: /Applications/BambuStudio.app/Contents/MacOS/BambuStudio, /Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer
+- table `SUPPORT_FEATURES`: Support, Support interface, Support transition
+- table `RISK_FEATURES`: Bridge, Overhang wall, Floating vertical shell
 
 - `find_app(path=None)` Path of the slicer binary: the argument, $SLICER, or a known install place.
 - `available(path=None)` True if a slicer was found.
 - `profile_dir(app)` Where the slicer keeps its own (system) profiles.
 - `list_profiles(kind, contains='', app=None)` Names of system profiles. kind: machine, process or filament.
 - `flatten(kind, name, app=None, _root=None)` A system profile with everything it inherits written out. The command line wants such 'full' profiles; the files in the app are layered.
-- `slice_stl(stl, out_dir, machine, process, filament, filaments=1, app=None, timeout=300, extra=(), support=True, bed_type='Textured PEI Plate', bridge_max=10.0)` Slice one STL (already lying the way it prints) and report.
+- `slice_stl(stl, out_dir, machine, process, filament, filaments=1, app=None, timeout=300, extra=(), support=True, bed_type='Textured PEI Plate', bridge_max=10.0, settings=None)` Slice one STL (already lying the way it prints) and report.
 - `lint_slice(rep, name, result, minutes_max=None)` X501 slices, X502 the slicer adds no support, X503 slicer warnings, and the time and weight as numbers. `result` is what slice_stl returned.
 
 ## bom
@@ -285,7 +308,7 @@ The list of what to buy and what to print, collected while the model is built.
 
 - class `Bom()` The list of what to buy and what to print.
   - `.buy(what, count=1, kind='part', note='')` A bought item.
-  - `.print_(name, count, material, grams=None, bed_face='-z', minutes=None)` A printed part.
+  - `.print_(name, count, material, grams=None, bed_face='-z', minutes=None, settings='')` A printed part. settings: what the slicer must be set to for this part beyond its standard ("4 walls, 30 % infill").
   - `.markdown()` The list as markdown tables.
   - `.write(out_dir)` bom.md and bom.json into out_dir.
 
@@ -295,7 +318,12 @@ The list of what to buy and what to print, collected while the model is built.
 
 Small test prints: they turn the process profile from a guess into fact.
 
-Tables: `CLEARANCES`, `BRIDGES`, `OVERHANGS`, `HOLES`, `PINS`, `SHEET`
+- table `CLEARANCES`: 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4
+- table `BRIDGES`: 5.0, 10.0, 15.0, 20.0, 30.0
+- table `OVERHANGS`: 30, 40, 45, 50, 60, 70
+- table `HOLES`: 2.0, 3.0, 3.4, 4.0, 5.0, 6.0, 8.0
+- table `PINS`: 3.0, 4.0, 5.0, 6.0, 8.0
+- table `SHEET`
 
 - `piece(shape, x0, y0, z0, dx, dy, dz)` A box-shaped cut-out of a part, for printing one feature by itself.
 - `fit_comb(p, key_t=3.0, slot_l=12.0, plate_t=5.0)` Plate with slots key_t + 2 x clearance wide, clearance rising from the end with the cut corner. Returns (comb, key).

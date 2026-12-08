@@ -26,7 +26,7 @@ for name in [m for m in sys.modules if m == "model" or m == "parts" or m.startsw
 from cadkit import review, params
 import model
 
-DOC = "board_case_review"
+DOC = model.TITLE.replace(" ", "_") + "_review"
 
 
 def main():

@@ -4,7 +4,7 @@ Read when: every time you open the pictures of a build.
 
 A picture cannot tell you a gap is 0.3 mm; the checks do that. A picture tells you what no check asked: that a part is upside down, that a window is on the wrong wall, that something obvious is missing. Looking without a question finds little, so answer these, one by one, in words, before you report. If an answer is "I cannot tell from this view", make a view that shows it (see the end).
 
-Each panel has the part's size in its title and an axis mark at the low corner of the model: x red, y green, z blue, with its length in the title. Use them: say which way is up and how big the thing is before anything else.
+Each panel has the size of the printed parts in its title (without stand-ins) and an axis mark at the low corner of what is drawn: x red, y green, z blue, with its length in the title. In the print view the axis mark is dark grey, because red there means support. Use them: say which way is up and how big the thing is before anything else.
 
 ## `out/view_assembled.png`: the thing as built
 
@@ -32,6 +32,10 @@ Blue is the face on the bed, amber a bridge, red a face that needs support.
 ## The slicer's picture
 
 When the slicer check ran, the sliced file is in `out/slice/<part>/`. If X502 reported support, open it in the slicer and look at where the support is; that is the place the shape checks and the slicer disagree about.
+
+## Setting the standard views
+
+In `model.py`: `CUT_AXIS, CUT_AT = "y", 0.0` chooses the plane of the cut-open view; pick one that goes through what matters (the default, x = 0, is useless for a part that sits on that plane). `CONTEXT = ("wall", "coil")` names stand-ins that are surroundings: they are drawn pale so the design stands out. If a stand-in hides what a question asks about, make another view without it.
 
 ## Making another view
 

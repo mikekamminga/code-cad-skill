@@ -37,16 +37,20 @@ If FreeCAD is missing, say so and stop; do not fall back to guessing shapes with
 
 Do not skip a stage; each is short.
 
-1. **Brief.** What must it do, hold, survive? Where is it used (heat, sun, water, load)? Which printer and material? What may it not be bigger than? What is handled often, and by whom? Ask the owner only for what you cannot find out; state the rest as assumptions (`rep.assume`).
+1. **Brief.** What must it do, hold, survive? Where is it used (heat, sun, water, load)? Which printer and material? What may it not be bigger than? What is handled often, and by whom? Ask the owner only for what you cannot find out; state the rest as assumptions (`rep.assume`). Numbers the owner gave (a load, a size limit) are written as `brief(...)`.
 2. **Bought parts.** List them in `parts.py`, one profile each, every size with its source. Look in the shared library of measured parts first (`cad.py parts`). Read the data sheet rather than trusting memory. Mark what the owner should measure; the build prints that list ("Caliper list").
 3. **Concept, before CAD.** Half a page for the owner: the parts, the face each prints on, how they join (and what takes the load: screws only clamp), the order of assembly, what is done by hand in daily use. Give two options when there is a real choice. For anything larger than a simple bracket, wait for the owner's word before drawing it all.
-4. **Contract.** Write `contract()` first: the requirements as checks (R001...), such as an outer size limit, air round a part, a plug's straight way in, a load on an arm. They fail now and pass when the model is right.
-5. **Model.** `python3 ${CLAUDE_SKILL_DIR}/scripts/cad.py new DIR` gives a working starter (a small board case) with the whole structure. Replace its shapes, keep its structure. Draw each part as assembled, z up. Use `cadkit.features` for what must print well: posts on cones, insert bosses, windows with cut corners, teardrop holes, screw wells with a skin.
+4. **Contract.** List the requirements as checks before drawing (R001...): an outer size limit, air round a part, a plug's straight way in, a load on an arm, room for a hand or a tool. They become `contract()`, which measures the finished shapes. For every load, say which way it runs through the part and write the sum (`cadkit.strength`).
+5. **Model.** `python3 ${CLAUDE_SKILL_DIR}/scripts/cad.py new DIR` gives a working starter (a small board case) with the whole structure; `cad.py new DIR wall-hook` gives a second example, one loaded part screwed to a wall. Replace the shapes and everything in `model.py` that names the old project (`TITLE`, `SLICER`, `PRINT`, `COLOURS`, `INTENDED`, `profiles()`, `bom()`); keep the structure. `build.py` is the same for every project. Draw each part as assembled, z up. Use `cadkit.features` for what must print well: posts on cones, insert bosses, windows with cut corners, teardrop holes, screw wells with a skin.
 6. **Build and fix.** `python3 ${CLAUDE_SKILL_DIR}/scripts/cad.py build DIR`. Read from the bottom: the RESULT line, then "Failed checks", "Warnings", "Not checked". Each failure names the rule, the part, the place and a fix; `references/rules.md` explains each rule. Fix the cause in `layout()` or the part, not the symptom.
 7. **Look.** Open `out/view_assembled.png` and `out/view_print.png` and answer the questions in `references/looking.md`. Red on the print view means support, amber a bridge, blue the bed face.
 8. **Review with the owner.** `cad.py review DIR` in the FreeCAD window (or the pictures) plus a short report: what it is, what the build checked, the warnings with their reasons, what was not checked, what to measure, what to print first.
 9. **Fit pieces, then the print.** `cadkit.coupons` for the printer's own numbers; a cut-out of the risky joint for the design. Then the parts.
 10. **Close the loop.** Put measured sizes into `parts.py` as `measured()` and the printer's numbers into `process.tuned(...)`; rebuild; `cad.py accept DIR`.
+
+## Reviewing a design without building it
+
+When someone describes a part, or shows a file, and asks whether it will print, fit or hold: read `references/printing-rules.md` and `references/mistakes.md` first, then go through the part feature by feature against them, for the bed face as described AND for the bed face you would propose. Check each in turn: what hangs, every flat ceiling and window top as a bridge with its length, wall widths in whole lines, which way loaded arms and clips lie against the layers, the plastic round every insert, the way in for each part and each tool. Give numbers against limits, most serious first. Say that it is a review by reading, not a build; if the part matters, model it and let the build decide.
 
 ## Commands
 
@@ -68,8 +72,8 @@ Useful while iterating: `NO_PREVIEW=1` (no pictures) and `NO_SLICE=1` (no slicer
 | File | Holds |
 | --- | --- |
 | `parts.py` | Bought parts as profiles of sourced numbers; a second profile fits another part (`BOARD=other`) |
-| `model.py` | `DEFAULTS` (design numbers), `layout()`, one function per printed part, `stand_ins()` and `hardware()` as simple solids, `PRINT`, `steps()`, `contract()` |
-| `build.py` | The checks in order, the files, the slicer, the pictures. Add a check here when a project has a risk the standard ones do not see |
+| `model.py` | Everything about this design. Numbers: `DEFAULTS`, `layout()`. Shapes: one function per printed part, `printed()`, `stand_ins()`, `hardware()`. Making: `PROCESS`, `PRINTER`, `SLICER`, `PRINT` (bed face, material, count, and `walls`/`infill` where strength needs them). Assembly: `steps()`, `INTENDED`. Requirements: `contract()`, `thin_features()`, `insert_holes()`. For the build: `TITLE`, `COLOURS`, `CUT_AXIS`, `CONTEXT`, `profiles()`, `bom()` |
+| `build.py` | The checks in order, the files, the slicer, the pictures. The same for every project; add a check here only when a project has a risk the standard ones do not see |
 | `review.py` | The review document: assembled, exploded, cut open, one group per assembly step, print layout |
 | `cadkit/` | A copy of the library, so the project builds on any computer. Do not edit it in a project; change the skill and run `update` |
 | `baseline.json` | Sizes and volumes of the accepted build; the build warns (B601) when a part changed that you did not mean to change |
@@ -81,7 +85,7 @@ The library by module, with every function, is in `references/cadkit-api.md`. Re
 
 Checked: solids valid (G), parts not overlapping (A201), each part can reach its place along its direction and the tool has room (A210, A211), tolerance stacks (A220), overhangs, ceilings and bridges on the chosen bed face (P101 to P107), wall and skin thickness and narrow slots by rays (P105, P106, P108), widths in whole lines and heights in whole layers (P110, P111), bed size (P120), plastic round inserts (S301), bending in arms and strain in clips (S310, S311), unmeasured numbers (M401, M402), changes since the accepted build (B601), and what the slicer makes of it: slices at all, support it would add, time and grams (X501 to X512).
 
-Not checked by anything here, so think and say so: warping of large flat parts, where the seam falls, surface quality, heat and creep, fatigue, whether a hand or a cable physically fits where a person needs it, and how flexible parts feel. Strength sums are hand formulas for "three times too thin", not for the last 20 %.
+Not checked by anything here, so think and say so: warping of large flat parts, where the seam falls, surface quality, heat and creep, fatigue, whether a hand or a cable physically fits where a person needs it, and how flexible parts feel. Strength sums are hand formulas for "three times too thin", not for the last 20 %. They take the section as solid unless you pass `shell=`: a part printed with two walls and thin infill is much weaker than its solid sum, so either check it as a skin or ask for more walls and infill in `PRINT` (the build passes them to the slicer and the parts list).
 
 ## Reporting to the owner
 

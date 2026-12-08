@@ -21,10 +21,15 @@ def allowed_stress(material, along=True, safety=3.0):
     return float(m["strength"] if along else m["strength_z"]) / safety
 
 
-def beam_stress(force_n, length, width, thickness):
+def beam_stress(force_n, length, width, thickness, shell=None):
     """Largest bending stress (MPa) in a flat arm held at one end with the
-    load at the other. thickness is the size in the direction of the load."""
-    return 6.0 * force_n * length / (width * thickness ** 2)
+    load at the other. thickness is the size in the direction of the load.
+    shell: count only an outer skin this thick (mm), as if the inside were
+    empty: the honest sum for a part printed with a few walls and thin infill."""
+    if shell is None or 2 * shell >= min(width, thickness):
+        return 6.0 * force_n * length / (width * thickness ** 2)
+    inertia = (width * thickness ** 3 - (width - 2 * shell) * (thickness - 2 * shell) ** 3) / 12.0
+    return force_n * length * (thickness / 2.0) / inertia
 
 
 def beam_deflection(force_n, length, width, thickness, material):
@@ -52,10 +57,14 @@ def allowed_strain(material, along=True, repeated=True):
     return s
 
 
-def lint_beam(rep, part, what, force_n, length, width, thickness, material, along=True, safety=3.0):
-    """S310: bending stress in an arm against the material's design value."""
-    stress, limit = beam_stress(force_n, length, width, thickness), allowed_stress(material, along, safety)
-    return rep.check("S310", part, "%s: bending stress at %.0f N" % (what, force_n), stress,
+def lint_beam(rep, part, what, force_n, length, width, thickness, material, along=True, safety=3.0,
+              shell=None, rule="S310"):
+    """S310: bending stress in an arm against the material's design value.
+    Without `shell` the section is taken as solid: then print it solid there
+    (walls and infill in PRINT), or give shell= the wall thickness you print."""
+    stress, limit = beam_stress(force_n, length, width, thickness, shell), allowed_stress(material, along, safety)
+    what = "%s (%s)" % (what, "solid section" if shell is None else "skin of %.2f mm only" % shell)
+    return rep.check(rule, part, "%s: bending stress at %.0f N" % (what, force_n), stress,
                      stress <= limit, unit="MPa", limit="<= %.1f (%s, %s the layers, safety %g)"
                      % (limit, material, "along" if along else "ACROSS", safety),
                      fix="thicker at the root (stress falls with the square), shorter, or lay it "
@@ -63,9 +72,9 @@ def lint_beam(rep, part, what, force_n, length, width, thickness, material, alon
 
 
 def lint_snap(rep, part, what, deflection, length, thickness, material, along=True, tapered=False,
-              repeated=True):
+              repeated=True, rule="S311"):
     """S311: strain in a snap arm against what the material takes."""
     strain, limit = snap_strain(deflection, length, thickness, tapered), allowed_strain(material, along, repeated)
-    return rep.check("S311", part, "%s: strain at %.1f mm travel" % (what, deflection), 100 * strain,
+    return rep.check(rule, part, "%s: strain at %.1f mm travel" % (what, deflection), 100 * strain,
                      strain <= limit, unit="%", limit="<= %.1f" % (100 * limit),
                      fix="longer or thinner arm, less travel, taper it, or print the clip in TPU")

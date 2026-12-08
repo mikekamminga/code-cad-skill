@@ -3,6 +3,7 @@ description: Review a described part for printing faults without any CAD
 runs: 1
 max_turns: 15
 timeout_seconds: 600
+allowed_tools: [Read, Glob, Grep, Skill]
 tags: [review]
 ---
 A friend sent me this description of a part he drew for his FDM printer (0.4 mm nozzle, 0.2 mm layers, PETG, no support). Will it print and work? Tell me what is wrong, most serious first, with the fix for each. Be specific; I do not need general advice.

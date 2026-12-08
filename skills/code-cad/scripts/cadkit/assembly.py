@@ -10,7 +10,7 @@ A list of Step objects is the single source for:
         Step("Inserts", add=["insert_tray"], along=None, why="melted in with an iron",
              text="Melt the four M3 inserts into the tray's corner columns."),
         Step("Board", add=["board", "screw_board"], along="-z", travel=30,
-             tools=[dict(name="a 2 mm hex key", at=board_screw_heads, **{"from": "+z"}, d=5.0)],
+             tools=[driver("a 2 mm hex key", at=board_screw_heads, from_dir="+z", d=5.0)],
              text="Set the board on its four posts; four M2 screws."),
     ]
 

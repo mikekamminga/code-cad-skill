@@ -286,7 +286,7 @@ def _pierced_band(shape, face, z):
     return worst
 
 
-def print_report(shape, overhang_deg=45.0, lying_hole_d=12.0):
+def print_report(shape, overhang_deg=45.0, lying_hole_d=12.0, back=None):
     """How a part prints as it lies (z = 0 on the bed), from its faces.
 
       steep     mm2 of faces that lean further over than overhang_deg from
@@ -308,6 +308,8 @@ def print_report(shape, overhang_deg=45.0, lying_hole_d=12.0):
 
     def at(face):
         c = face.CenterOfMass
+        if back:        # say the place where the part is drawn, not where it lies on the bed
+            return "x %.1f y %.1f z %.1f as assembled" % back(c.x, c.y, c.z), (c.x, c.y, c.z)
         return "x %.1f y %.1f z %.1f" % (c.x, c.y, c.z), (c.x, c.y, c.z)
 
     for f in shape.Faces:
@@ -488,7 +490,7 @@ def lint_printing(rep, name, shape, process, bed_face=None, bed=None, level="err
     P107 ceiling with a hole through it, P120 bed size. Returns the
     print_report dict."""
     s = sh.on_bed(shape, bed_face)
-    r = print_report(s, process["overhang_deg"], process["lying_hole_d"])
+    r = print_report(s, process["overhang_deg"], process["lying_hole_d"], sh.from_bed(shape, bed_face))
     where = "; ".join(r["where"][:4])
     rep.check("P101", name, "faces needing support", r["steep"], r["steep"] < 0.5, unit="mm2",
               limit="= 0", where=where, level=level,

@@ -265,6 +265,63 @@ def on_bed(shape, bed_face=None, centre=True):
     return s
 
 
+def from_bed(shape, bed_face=None, centre=True):
+    """A function that takes a point (x, y, z) on the part as it lies on the
+    bed (see on_bed) back to where that point is in the assembly."""
+    s = shape.copy()
+    turn = BED_FACES[bed_face]
+    axis = None
+    if turn:
+        axis = V(1, 0, 0) if turn[0] == "x" else V(0, 1, 0)
+        s.rotate(V(0, 0, 0), axis, turn[1])
+    bb = tight_box(s)
+    shift = V(-(bb.XMin + bb.XMax) / 2 if centre else 0, -(bb.YMin + bb.YMax) / 2 if centre else 0, -bb.ZMin)
+
+    def back(x, y, z):
+        q = V(x, y, z) - shift
+        if axis is not None:
+            import FreeCAD as App
+            q = App.Rotation(axis, -turn[1]).multVec(q)
+        return q.x, q.y, q.z
+    return back
+
+
+def aimed(shape, to="+x", at=(0, 0, 0)):
+    """A shape drawn standing on the origin (pointing +z) turned to point
+    along `to` ('+x', '-x', '+y', '-y', '+z', '-z') and moved to `at`. For
+    features that the library draws upright: a screw hole into a side wall."""
+    turn = {"+z": None, "-z": ("x", 180), "+x": ("y", 90), "-x": ("y", -90),
+            "+y": ("x", -90), "-y": ("x", 90)}[to]
+    s = shape.copy()
+    if turn:
+        s.rotate(V(0, 0, 0), V(1, 0, 0) if turn[0] == "x" else V(0, 1, 0), turn[1])
+    s.translate(V(*at))
+    return s
+
+
+def chamfer_rim(shape, face="-z", size=0.5, what=""):
+    """Chamfer every edge that lies in the outermost flat side of the shape
+    in the direction `face`: the rim on the bed, for a part of any outline
+    (rbox has its own). Raises ShapeError if FreeCAD cannot do it."""
+    k = "xyz".index(face[1])
+    bb = shape.BoundBox
+    lim = [(bb.XMin, bb.XMax), (bb.YMin, bb.YMax), (bb.ZMin, bb.ZMax)][k][0 if face[0] == "-" else 1]
+
+    def span(e):
+        b = e.BoundBox
+        return [(b.XMin, b.XMax), (b.YMin, b.YMax), (b.ZMin, b.ZMax)][k]
+    edges = [e for e in shape.Edges if abs(span(e)[0] - lim) < 1e-6 and abs(span(e)[1] - lim) < 1e-6]
+    if not edges:
+        raise ShapeError("%s: no edges on the %s side to chamfer" % (what or "chamfer_rim", face))
+    try:
+        out = shape.makeChamfer(size, edges)
+    except Exception as exc:
+        raise ShapeError("%s: FreeCAD could not chamfer the %s rim by %g (%s)" % (what or "chamfer_rim", face, size, exc))
+    if not out.isValid() or out.Volume >= shape.Volume or out.Volume < 0.5 * shape.Volume:
+        raise ShapeError("%s: chamfering the %s rim by %g gave a broken shape" % (what or "chamfer_rim", face, size))
+    return out
+
+
 # --- measuring ---------------------------------------------------------------
 def tight_box(shape):
     """Bounding box that follows the shape. The plain BoundBox can be several

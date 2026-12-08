@@ -69,11 +69,28 @@ s = sh.on_bed(tall, "+x")
 expect("on_bed +x: the +x face (the low step) is down", s.common(sh.box(-50, -50, 0, 100, 100, 5)).Volume > 0
        and abs(s.common(sh.box(-50, -50, 0, 100, 100, 5)).Volume - 5 * 20 * 4) < 1e-3)
 
+hole = sh.aimed(ft.countersink(4.5, 8.6, 9.0, 90.0, sink=0.4), "+x", at=(8.0, 0.0, 20.0))
+plate = sh.box(0, -12, 0, 8, 24, 40)
+cut = sh.holed(plate, hole, "countersink")
+expect("aimed: a countersink drawn upright goes into a side face", checks.straight_through(cut, -1, 1, 19, 21, along="x")[0] > 0
+       and abs((plate.Volume - cut.Volume) - 185.0) < 10.0, "removed %.0f mm3" % (plate.Volume - cut.Volume))
+got, r = printing(cut, "-y")
+expect("a 90 degree countersink lying on its side prints without support", not got, "steep %.1f" % r["steep"])
+rim = sh.chamfer_rim(sh.cyl(0, 0, 0, 10, 5), "-z", 1.0)
+expect("chamfer_rim takes the bed rim off a shape of any outline", rim.isValid() and 0 < sh.cyl(0, 0, 0, 10, 5).Volume - rim.Volume < 40)
+back = sh.from_bed(tall, "+x")
+on = sh.on_bed(tall, "+x")
+c = on.Solids[0].CenterOfMass
+bx, by, bz = back(c.x, c.y, c.z)
+c0 = tall.Solids[0].CenterOfMass
+expect("from_bed gives a point on the bed back in assembly coordinates",
+       abs(bx - c0.x) + abs(by - c0.y) + abs(bz - c0.z) < 1e-6)
+
 print("\n== Numbers with a source ==")
 d = params.listing(38.0)
 expect("a Dim is a float", d + 2 == 40.0 and d.src == "listing")
-rows = params.unverified(dict(a=params.measured(1.0), b=params.assumed(2.0), c=dict(d=3.0)))
-expect("unverified lists assumed and unlabelled, not measured", [r[0] for r in rows] == ["b", "c.d"])
+rows = params.unverified(dict(a=params.measured(1.0), b=params.assumed(2.0), c=dict(d=3.0), e=params.brief(40.0)))
+expect("unverified lists assumed and unlabelled, not measured or from the brief", [r[0] for r in rows] == ["b", "c.d"])
 
 print("\n== Printing: overhangs, ceilings, bridges ==")
 block = sh.box(0, 0, 0, 20, 20, 10)
@@ -209,6 +226,10 @@ expect("S310 a 3 mm arm standing up under 50 N", "S310" in rules(rep))
 rep = Report()
 quiet(strength.lint_beam, rep, "t", "arm", 50.0, 60.0, 10.0, 12.0, "PETG", along=True)
 expect("a 12 mm arm lying down carries it", rep.ok(), "%.1f MPa" % strength.beam_stress(50, 60, 10, 12))
+rep = Report()
+quiet(strength.lint_beam, rep, "t", "arm", 50.0, 60.0, 10.0, 12.0, "PETG", along=True, shell=0.84, rule="R010")
+expect("the same arm counted as a 0.84 mm skin fails, under the rule number given", "R010" in rules(rep),
+       "%.1f MPa" % strength.beam_stress(50, 60, 10, 12, shell=0.84))
 rep = Report()
 quiet(strength.lint_snap, rep, "t", "clip", 2.0, 10.0, 2.0, "PETG")
 expect("S311 a short thick clip bent 2 mm", "S311" in rules(rep))

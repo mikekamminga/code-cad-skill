@@ -60,6 +60,22 @@ INSERTS = {
 }
 
 
+# Countersunk wood (chipboard) screws. From memory of common screws, not from
+# a standard that was read: put a caliper on the screws in hand.
+WOOD_SCREWS = {
+    size: dict(d=standard(d), clear=assumed(d + 0.5, "hole the thread passes freely"),
+               head_d=assumed(2.0 * d, "countersunk head, about twice the thread; measure"),
+               head_angle=assumed(90.0, "countersink angle; measure or try"))
+    for size, d in (("3", 3.0), ("3.5", 3.5), ("4", 4.0), ("4.5", 4.5), ("5", 5.0), ("6", 6.0))
+}
+
+
+def wood_screw(size):
+    """A countersunk wood screw by its diameter ('4', '4.5'): d, clear,
+    head_d, head_angle. All but d are assumed: measure your screws."""
+    return dict(WOOD_SCREWS[str(size)])
+
+
 def screw(size):
     """The sizes of a metric cap screw: d, clear (hole it passes), head_d, head_h, key, nut_af, nut_h, pitch."""
     return SCREWS[size]

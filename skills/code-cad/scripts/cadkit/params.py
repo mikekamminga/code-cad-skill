@@ -22,8 +22,8 @@ import os
 # Strongest first. "standard" is a number fixed by a standard (a 2.54 mm pin
 # pitch, an M3 thread); "derived" is worked out from others.
 # "guide" is a number from published design guides (process profiles).
-SOURCES = ("measured", "datasheet", "standard", "derived", "guide", "listing", "assumed")
-TRUSTED = ("measured", "datasheet", "standard", "derived")
+SOURCES = ("measured", "datasheet", "standard", "derived", "brief", "guide", "listing", "assumed")
+TRUSTED = ("measured", "datasheet", "standard", "derived", "brief")
 
 
 class Dim(float):
@@ -54,6 +54,12 @@ def datasheet(value, note=""):
 def standard(value, note=""):
     """Fixed by a standard."""
     return Dim(value, "standard", note)
+
+
+def brief(value, note=""):
+    """Fixed by the brief: the owner asked for this number (a load, a size
+    limit, an opening). Nothing to measure; it is theirs to change."""
+    return Dim(value, "brief", note)
 
 
 def listing(value, note=""):

@@ -44,6 +44,23 @@ def insert_hole(x, y, z_open, ins, p, down=True):
 
 
 # --- screw holes ----------------------------------------------------------------
+def countersink(d, head_d, length, head_angle=90.0, sink=0.4):
+    """CUTTER, drawn on the origin: the hole for a countersunk screw whose
+    head faces +z. One cone, `sink` deeper than the head needs (so the head
+    ends up just under the face; a straight recess instead would be a roof
+    in the air when the hole lies on its side), and the hole for the thread
+    down to z = -length. Turn it and put it in place with sh.aimed(cutter, to, at):
+    `to` is the side the head faces, `at` the point where the hole meets
+    the face. A 90 degree cone lying on its side is a 45 degree roof and
+    prints without support."""
+    t = math.tan(math.radians(head_angle / 2.0))
+    cone_h = (head_d - d) / 2.0 / t
+    over = 0.5                      # the cone runs on past the face
+    return sh.fuse_all([sh.cyl(0, 0, -length, d / 2.0, length + 0.01),
+                        sh.cone(0, 0, -sink - cone_h, d / 2.0, head_d / 2.0 + (sink + over) * t,
+                                cone_h + sink + over)])
+
+
 def screw_hole(x, y, z0, h, size, p):
     """CUTTER. A clearance hole for a screw, upright."""
     return sh.cyl(x, y, z0, hole_d(p, float(fa.screw(size)["clear"])) / 2, h)

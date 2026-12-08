@@ -21,7 +21,7 @@ The checks work like a linter for objects: each finding has a rule number, a par
 | X | The slicer: does it slice, would it add support, time and plastic |
 | R | The project's own requirements |
 
-**Status: version 0.1.** 3D printing (FDM, 0.4 mm nozzle) is the only process built. The library, the checks and the starter project run and are tested with planted faults. **Nothing designed with this skill has been printed yet**, and the test pieces for calibrating a printer have been built and sliced but not printed. The process numbers come from published guides, each with its source; see `docs/research`.
+**Status: version 0.2.** 3D printing (FDM, 0.4 mm nozzle) is the only process built. The library, the checks, the starter project and one example run and are tested with planted faults. A fresh agent given only this skill and a six-line brief designed the wall hook that is now the second example; what it found unclear was fixed (see `evals/README.md`). **Nothing designed with this skill has been printed yet**, and the test pieces for calibrating a printer have been built and sliced but not printed. The process numbers come from published guides, each with its source; see `docs/research`.
 
 ## What you need
 
@@ -59,7 +59,7 @@ python3 skills/code-cad/scripts/cad.py new /tmp/demo
 python3 skills/code-cad/scripts/cad.py build /tmp/demo
 ```
 
-The starter is a small case for a circuit board: base, lid, heat-set inserts, a window for a plug. Look at `/tmp/demo/out/view_assembled.png` and `view_print.png`, then break it on purpose:
+The starter is a small case for a circuit board: base, lid, heat-set inserts, a window for a plug. A second example, one loaded part screwed to a wall, starts with `cad.py new /tmp/hook wall-hook`. Look at `/tmp/demo/out/view_assembled.png` and `view_print.png`, then break it on purpose:
 
 ```bash
 python3 skills/code-cad/scripts/cad.py sweep /tmp/demo GAP=0.2,1.0,3.0
@@ -73,11 +73,12 @@ skills/code-cad/
   references/           pages the agent reads when needed: printing rules with sources, the
                         checks rule by rule, assembly, looking at pictures, FreeCAD pitfalls,
                         calibration, the slicer, past mistakes, other processes, the API
-  scripts/cad.py        new, build, sweep, accept, review, coupons, update, doctor
+  scripts/cad.py        new, build, sweep, accept, review, coupons, parts, update, doctor
   scripts/cadkit/       the library: shapes, features, fasteners, process profiles, checks,
                         assembly steps, strength sums, tolerance stacks, pictures, review
                         document, slicer, bill of materials, test pieces
-  assets/template/      the starter project
+  assets/template/      the starter project (a board case)
+  assets/examples/      further examples: wall-hook
 tests/test_checks.py    every rule with a shape that must fail it and one that must pass
 evals/                  small design briefs for trying the skill with a fresh agent
 docs/research/          what the rules are based on: every number with where it was read

@@ -40,6 +40,8 @@ Ways to make it print:
 - **Bridges on bridges**: after a few solid layers a second bridge can start on the first.
 - **Chamfer, not fillet, on bed-side edges.** A fillet there starts as a nearly flat overhang.
 
+Features are drawn for a part that prints the way it stands (z up). For a part that lies on another face, a hole into a side wall is drawn upright and turned: `sh.aimed(cutter, "+x", at=(x, y, z))`. A countersunk screw hole (`ft.countersink`) turned this way is a 45 degree cone lying down and prints as it is. The teardrops have their tip towards +z of the assembly: use them only when that is also up on the bed.
+
 ## 3. Walls, floors, small features
 
 | Rule | Value | Profile key | Checked by |
@@ -82,7 +84,7 @@ What to expect from the printer:
 
 The first layer is squashed wider ("elephant's foot") by about 0.2 to 0.3 mm per side; slicers take about that much off again.
 
-- Every rim on the bed gets a 45 degree chamfer of 0.5 mm (`bed_chamfer`; `rbox(chamfer=...)`). Guides ask for the chamfer and give no size; 0.5 covers the effect.
+- Every rim on the bed gets a 45 degree chamfer of 0.5 mm (`bed_chamfer`; `rbox(chamfer=...)` for a rounded box, `sh.chamfer_rim(shape, bed_face, size)` for any outline). No check confirms the chamfer is there: look for it in the print view from below. Guides ask for the chamfer and give no size; 0.5 covers the effect.
 - Nothing fine sits in the first layer of a fit: a groove's first layer is narrower than drawn.
 - Upright edges are rounded (smoother path, less warping); bed-side edges are chamfered.
 - Large flat parts warp: round the corners, keep walls even, prefer bulky rounded shapes. No guide gives a size limit; the build does not check warping.
@@ -98,7 +100,9 @@ Across the layers a print carries one third to two thirds of what it carries alo
 - **Thick and solid beats ribbed.** The moulding rule that ribs must be thinner than the wall exists to avoid sink marks and does not apply to printing. More outlines add more strength than more infill.
 - **Screws only clamp.** A tongue and groove, a lip or pegs take the side load and line the parts up (`ft.rim_tongue`, `ft.rim_groove`).
 - **Nothing that flexes stands upright.** A clip printed upright bends across its layers and snaps. Lay it down, or make it in TPU.
-- Sums: `strength.lint_beam` (S310) for an arm, `strength.lint_snap` (S311) for a clip. Hand formulas with a safety factor of 3; good for "three times too thin", not for the last 20 %.
+- Sums: `strength.lint_beam` (S310) for an arm, `strength.lint_snap` (S311) for a clip. Hand formulas with a safety factor of 3; good for "three times too thin", not for the last 20 %. Pass `rule="R010"` to file a sum under a requirement.
+- **A sum on the solid section is only true for a solid print.** A slicer's standard is two walls and thin infill. Either pass `shell=process.lines(p, 2)` so only the skin is counted, or ask for what the sum assumes in `PRINT` (`walls=6, infill=40`): the build gives that to the slicer and writes it in the parts list. Compare the slicer's grams with the solid weight when in doubt.
+- Nothing here sums a bracket tipping on its screws, pressure under a screw head or pull-out from a wall; write those as your own requirement checks (the wall-hook example has all three).
 
 Clips: bending strain at the root is `deflection x thickness / (0.67 x length squared)`; a clip that thins to half at the tip bends 60 % further for the same strain. A clip used again and again may see about 60 % of the one-time strain. Prefer small travel and a hard stop, and give a way to release it. PLA is a poor clip material; PETG, ABS, nylon and TPU are named as suitable.
 

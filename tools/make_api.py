@@ -50,10 +50,25 @@ def main():
         tree = ast.parse(open(path).read())
         lines += ["## %s" % mod, "", "`%s`" % IMPORT.get(mod, "from cadkit import %s" % mod), "",
                   first(ast.get_docstring(tree)), ""]
-        consts = [t.id for n in tree.body if isinstance(n, ast.Assign) for t in n.targets
-                  if isinstance(t, ast.Name) and t.id.isupper() and not t.id.startswith("_")]
-        if consts:
-            lines += ["Tables: " + ", ".join("`%s`" % c for c in consts), ""]
+        for n in tree.body:
+            if not isinstance(n, ast.Assign):
+                continue
+            for t in n.targets:
+                if not (isinstance(t, ast.Name) and t.id.isupper() and not t.id.startswith("_")):
+                    continue
+                v, shown = n.value, ""
+                if isinstance(v, ast.Call) and getattr(v.func, "id", "") == "dict":
+                    shown = "keys: " + ", ".join(k.arg for k in v.keywords if k.arg)
+                elif isinstance(v, ast.Dict):
+                    keys = [ast.literal_eval(k) for k in v.keys if isinstance(k, ast.Constant)]
+                    shown = "keys: " + ", ".join(str(k) for k in keys)
+                elif isinstance(v, (ast.Tuple, ast.List)) and all(isinstance(e, ast.Constant) for e in v.elts):
+                    shown = ", ".join(str(e.value) for e in v.elts)
+                elif isinstance(v, ast.Constant) and not isinstance(v.value, str):
+                    shown = str(v.value)
+                lines.append("- table `%s`%s" % (t.id, ": " + shown if shown else ""))
+        if lines[-1].startswith("- table"):
+            lines.append("")
         for n in tree.body:
             if isinstance(n, ast.FunctionDef) and not n.name.startswith("_"):
                 lines.append("- `%s%s` %s" % (n.name, signature(n), first(ast.get_docstring(n))))

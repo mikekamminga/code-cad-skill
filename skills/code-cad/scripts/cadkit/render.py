@@ -53,8 +53,11 @@ def _shaded(tri, colour):
     return base * shade[:, None]
 
 
-def picture(panels, path, cols=2, size=(6.4, 5.6), dpi=110):
-    """Write one PNG with a panel per view."""
+def picture(panels, path, cols=2, size=(6.4, 5.6), dpi=110, note=None, plain_axes=False):
+    """Write one PNG with a panel per view. panels: [(title, items, elevation,
+    azimuth)]. note: text for the second title line in place of the size of
+    everything drawn. plain_axes: draw the axis mark in dark grey (where red
+    already means something)."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -100,13 +103,14 @@ def picture(panels, path, cols=2, size=(6.4, 5.6), dpi=110):
         # long (or a fifth of the thing if it is small), at the low corner
         arm = min(10.0, max(hi - lo) / 5.0)
         for k, (c, lab) in enumerate((("#d62728", "x"), ("#2ca02c", "y"), ("#1f77b4", "z"))):
+            c = "#333333" if plain_axes else c
             end = lo.copy()
             end[k] += arm
             ax.plot([lo[0], end[0]], [lo[1], end[1]], [lo[2], end[2]], color=c, lw=2.2, zorder=10)
             ax.text(end[0], end[1], end[2], lab, color=c, fontsize=9, zorder=11)
         size = hi - lo
-        ax.set_title("%s\n%.0f x %.0f x %.0f mm; axes %.0f mm long" % (title, size[0], size[1], size[2], arm),
-                     fontsize=11)
+        second = note if note else "%.0f x %.0f x %.0f mm" % (size[0], size[1], size[2])
+        ax.set_title("%s\n%s; axes %.0f mm long" % (title, second, arm), fontsize=11)
     fig.tight_layout()
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     fig.savefig(path, facecolor="white")
@@ -114,15 +118,20 @@ def picture(panels, path, cols=2, size=(6.4, 5.6), dpi=110):
     return path
 
 
-def coloured(shapes, colours, skip=()):
+def coloured(shapes, colours, skip=(), context=()):
     """[(shape, colour)] from {name: shape}; a colour is found by the longest
-    key of `colours` the name starts with."""
+    key of `colours` the name starts with. Names starting with an entry of
+    `context` (a wall, the thing carried) are drawn pale, so the design
+    stands out."""
     out = []
     for name, s in shapes.items():
         if any(name.startswith(k) for k in skip):
             continue
         keys = [k for k in colours if name.startswith(k)]
-        out.append((s, colours[max(keys, key=len)] if keys else GREY))
+        c = colours[max(keys, key=len)] if keys else GREY
+        if any(name.startswith(k) for k in context):
+            c = tuple(0.25 * v + 0.72 for v in c[:3])
+        out.append((s, c))
     return out
 
 
@@ -184,20 +193,32 @@ def print_item(shape_on_bed, overhang_deg=45.0, colour=GREY):
     return ("tris", tri, rgb)
 
 
-def standard_views(shapes, colours, path, title="", steps=None, cut_axis="x"):
-    """The pictures every build makes: front and rear, cut open, exploded."""
-    items = coloured(shapes, colours)
+def standard_views(shapes, colours, path, title="", steps=None, cut_axis="x", cut_at=0.0,
+                   printed=None, context=()):
+    """The pictures every build makes: front and rear, cut open, exploded.
+    printed: names of the printed parts; the title then gives their size and
+    not that of everything drawn. context: names drawn pale (see coloured).
+    cut_axis, cut_at: the plane of the cut-open view; pick one that goes
+    through what matters."""
+    items = coloured(shapes, colours, context=context)
+    note = None
+    if printed:
+        own = [s for n, s in shapes.items() if base_name(n) in printed or n in printed]
+        if own:
+            note = "printed parts %.0f x %.0f x %.0f mm" % sh.size(sh.fuse_all(own))
     panels = [
         ((title + " " if title else "") + "from the front, above", items, 24, -60),
         ("from the rear", items, 24, 120),
-        ("cut open on %s = 0" % cut_axis, coloured(cut_open(shapes, cut_axis), colours), 14,
-         -8 if cut_axis == "x" else -82),
+        ("cut open on %s = %g" % (cut_axis, cut_at),
+         coloured(cut_open(shapes, cut_axis, cut_at), colours, context=context), 14,
+         {"x": -8, "y": -82, "z": -60}[cut_axis]),
     ]
     if steps:
-        panels.append(("exploded, in assembly order", coloured(exploded(shapes, steps), colours), 16, -60))
+        panels.append(("exploded, in assembly order",
+                       coloured(exploded(shapes, steps), colours, context=context), 16, -60))
     else:
         panels.append(("from below", items, -35, -60))
-    return picture(panels, path)
+    return picture(panels, path, note=note)
 
 
 def print_views(parts, print_table, process, path, cols=4):
@@ -214,7 +235,7 @@ def print_views(parts, print_table, process, path, cols=4):
         item = [print_item(lying, process["overhang_deg"])]
         panels.append(("%s as printed, from above" % key, item, 32, -55))
         panels.append(("%s as printed, from below" % key, item, -32, -55))
-    return picture(panels, path, cols=cols, size=(4.6, 4.2))
+    return picture(panels, path, cols=cols, size=(4.6, 4.2), plain_axes=True)
 
 
 # --- files ---------------------------------------------------------------------
