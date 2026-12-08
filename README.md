@@ -43,17 +43,27 @@ The second example, designed by a fresh agent from a six-line brief with only th
 
 ## Install
 
-As a plugin, from a clone of this repository:
+As a plugin, from GitHub:
 
 ```bash
-claude plugin marketplace add /path/to/code-cad-skill
+claude plugin marketplace add mikekamminga/code-cad-skill
 ```
 
 ```bash
 claude plugin install code-cad@code-cad-skill
 ```
 
-Or as a plain skill: copy or link the folder `skills/code-cad` into `~/.claude/skills/`.
+From a clone, give the path of the folder in place of `mikekamminga/code-cad-skill`. Or as a plain skill: copy or link the folder `skills/code-cad` into `~/.claude/skills/`.
+
+To get a newer version later:
+
+```bash
+claude plugin marketplace update code-cad-skill
+```
+
+```bash
+claude plugin update code-cad@code-cad-skill
+```
 
 Then ask for a part in plain words ("design a wall mount for this router, it is 160 by 110 by 30 mm, two screws"), or check the set-up first:
 
@@ -125,4 +135,4 @@ Laser cutting, sheet metal and milling are not built. `skills/code-cad/reference
 
 ## Licence
 
-None chosen yet. Until the owner of this repository adds one, ask before reusing it.
+MIT, see [LICENSE](LICENSE).

@@ -1,7 +1,8 @@
 {
   "name": "code-cad-skill",
   "owner": {
-    "name": "code-cad-skill maintainers"
+    "name": "Mike Kamminga",
+    "url": "https://github.com/mikekamminga"
   },
   "plugins": [
     {

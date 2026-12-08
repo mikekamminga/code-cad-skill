@@ -10,6 +10,10 @@
     "design-for-manufacturing"
   ],
   "author": {
-    "name": "code-cad-skill maintainers"
-  }
+    "name": "Mike Kamminga",
+    "url": "https://github.com/mikekamminga"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/mikekamminga/code-cad-skill",
+  "homepage": "https://github.com/mikekamminga/code-cad-skill"
 }
