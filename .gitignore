@@ -4,3 +4,4 @@ out/
 .DS_Store
 *.FCBak
 evals/results/
+skills/product-render/assets/viewer/vendor/

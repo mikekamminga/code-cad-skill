@@ -35,6 +35,13 @@ The second example, designed by a fresh agent from a six-line brief with only th
 
 ![A wall hook for a coil of cable](docs/img/wall-hook-assembled.png)
 
+## Two skills
+
+| Skill | What it does |
+| --- | --- |
+| `code-cad` | Design a part as code and check it before printing (the rest of this page) |
+| `product-render` | Show the design as a finished product: Blender renders that look 3D printed (layer lines, top fill, plate texture, filament colours), close-ups, exploded and labelled views, a short film and a web viewer to turn, explode and step through the assembly. Needs Blender 4.2 or newer. Start with `python3 skills/product-render/scripts/render.py all DIR` on any code-cad project |
+
 ## What you need
 
 - FreeCAD with its command line `freecadcmd` (tested with FreeCAD 1.1 on macOS).

@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Product viewer</title>
+<style>
+  :root { --ink:#1c1c1e; --soft:#6b6b70; --panel:rgba(255,255,255,.78); --line:rgba(0,0,0,.09); --accent:#ff6a13; }
+  body.dark { --ink:#f4f4f5; --soft:#a5a5ab; --panel:rgba(32,34,38,.78); --line:rgba(255,255,255,.12); }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; overflow:hidden; font:14px/1.4 -apple-system,"Helvetica Neue",Segoe UI,sans-serif; color:var(--ink); }
+  body { background:radial-gradient(ellipse at 50% 38%, var(--bg1,#f4f2ee) 0%, var(--bg0,#cfcbc4) 100%); }
+  canvas { display:block; position:fixed; inset:0; touch-action:none; z-index:0; }
+  h1, .panel { z-index:2; }
+  .panel { position:fixed; background:var(--panel); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+           border:1px solid var(--line); border-radius:14px; }
+  h1 { position:fixed; left:24px; top:18px; margin:0; font-size:20px; font-weight:600; letter-spacing:-.01em; }
+  h1 small { display:block; font-size:12px; font-weight:400; color:var(--soft); margin-top:2px; }
+  #bar { left:50%; bottom:18px; transform:translateX(-50%); display:flex; gap:6px; padding:6px; align-items:center;
+         max-width:calc(100vw - 24px); overflow-x:auto; }
+  button, select { font:inherit; color:var(--ink); background:transparent; border:0; border-radius:9px; padding:7px 12px;
+           cursor:pointer; white-space:nowrap; }
+  button:hover { background:var(--line); }
+  button.on { background:var(--ink); color:var(--bg1,#fff); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .sep { width:1px; height:22px; background:var(--line); margin:0 4px; flex:none; }
+  label { display:flex; align-items:center; gap:8px; color:var(--soft); padding:0 8px; white-space:nowrap; }
+  input[type=range] { width:120px; accent-color:var(--accent); }
+  #views { right:18px; top:18px; display:flex; flex-direction:column; padding:6px; gap:2px; max-height:calc(100vh - 110px); overflow:auto; }
+  #views button { text-align:left; }
+  #step { left:24px; bottom:84px; width:min(340px, calc(100vw - 48px)); padding:14px 16px; display:none; }
+  #step b { display:block; font-size:15px; margin-bottom:4px; }
+  #step .n { color:var(--soft); font-size:12px; }
+  #step p { margin:0 0 10px; color:var(--soft); }
+  #step .row { display:flex; gap:6px; }
+  #step .row button { border:1px solid var(--line); }
+  #tip { position:fixed; pointer-events:none; padding:5px 9px; border-radius:8px; font-size:12px; display:none; z-index:5; }
+  #load { position:fixed; inset:0; display:grid; place-items:center; color:var(--soft); }
+  @media (max-width:720px) { #views { display:none; } h1 { font-size:17px; } }
+</style>
+</head>
+<body>
+<div id="load">Loading the model</div>
+<h1><span id="title"></span><small id="sub">drag to turn, scroll to zoom, right-drag to move</small></h1>
+<div id="views" class="panel"></div>
+<div id="step" class="panel"><span class="n" id="stepn"></span><b id="stept"></b><p id="stepx"></p>
+  <div class="row"><button id="prev">Back</button><button id="next">Next</button><button id="stepoff">Done</button></div></div>
+<div id="bar" class="panel">
+  <button id="bexplode">Explode</button>
+  <label>apart <input id="slider" type="range" min="0" max="1" step="0.01" value="0" aria-label="How far apart"></label>
+  <span class="sep"></span>
+  <button id="bsteps">Assembly</button>
+  <button id="bmove" hidden>Show it working</button>
+  <button id="bspin">Turn</button>
+  <span class="sep"></span>
+  <select id="ways" aria-label="Colours"></select>
+</div>
+<div id="tip" class="panel"></div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const MM = 0.001;
+const $ = id => document.getElementById(id);
+const cad = v => new THREE.Vector3(v[0], v[2], -v[1]);            // the CAD's z-up to the viewer's y-up
+const SC = await (await fetch('scene.json')).json();
+const PAL = SC.palette || { finish: {}, colour: {}, backdrop: {} };
+$('title').textContent = SC.title || 'Product';
+document.title = SC.title || 'Product';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.03).texture;
+scene.environmentIntensity = 0.75;
+const camera = new THREE.PerspectiveCamera(26, 1, 0.005, 50);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08; controls.zoomToCursor = true;
+controls.autoRotateSpeed = 1.6;
+
+const centre = cad(SC.centre).multiplyScalar(MM);
+const reach = new THREE.Vector3(...SC.size).length() * MM / 2;
+const floorY = SC.floor * MM;
+const key = new THREE.DirectionalLight(0xfff4e6, 2.6);
+key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 10; key.shadow.blurSamples = 16; key.shadow.bias = -0.0002;
+Object.assign(key.shadow.camera, { left: -reach * 2.2, right: reach * 2.2, top: reach * 2.2, bottom: -reach * 2.2, near: 0.01, far: reach * 12 });
+scene.add(key, key.target);
+key.target.position.copy(centre);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(reach * 8, 64), new THREE.ShadowMaterial({ opacity: 0.22 }));
+ground.rotation.x = -Math.PI / 2; ground.position.set(centre.x, floorY - 0.0002, centre.z); ground.receiveShadow = true;
+scene.add(ground);
+
+// --- materials ---------------------------------------------------------------------
+const hex = c => new THREE.Color(c);
+function filament(spec, fallback) {
+  const [name, col] = (spec || 'pla').split(':');
+  const f = PAL.finish[name] || { rough: 0.4, coat: 0.1, metal: 0, sheen: 0 };
+  const c = col ? hex(PAL.colour[col] || col) : new THREE.Color().setRGB(...fallback, THREE.SRGBColorSpace);
+  return { f, c };
+}
+function printed(row, spec) {
+  const { f, c } = filament(spec, row.colour);
+  const m = new THREE.MeshPhysicalMaterial({ color: c, roughness: Math.min(1, f.rough + 0.08), metalness: f.metal,
+    clearcoat: f.coat, clearcoatRoughness: 0.25, sheen: f.sheen, sheenRoughness: 0.5 });
+  const u = { uUp: { value: cad(row.up).normalize() }, uLayer: layerU, uAmp: { value: 0.55 } };
+  m.onBeforeCompile = sh => {                                      // layer lines: tilt the normal over each bead
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPos; varying vec3 vNrm; varying vec3 vUpV; uniform vec3 uUp;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPos = position; vNrm = normal; vUpV = normalize(normalMatrix * uUp);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPos; varying vec3 vNrm; varying vec3 vUpV; uniform vec3 uUp; uniform float uLayer; uniform float uAmp;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { float h = dot(vPos, uUp) / uLayer;
+          float seen = 1.0 - smoothstep(0.22, 0.55, fwidth(h));
+          float wall = 1.0 - smoothstep(0.8, 0.95, abs(dot(normalize(vNrm), uUp)));
+          float f = fract(h);
+          normal = normalize(normal + vUpV * (f - 0.5) * 2.0 * uAmp * seen * wall);
+          roughnessFactor = clamp(roughnessFactor + (fract(sin(floor(h) * 12.9898) * 43758.5453) - 0.5) * 0.08 * seen, 0.04, 1.0); }`);
+  };
+  return m;
+}
+function other(row, kind) {
+  const c = new THREE.Color().setRGB(...row.colour, THREE.SRGBColorSpace);
+  const k = { steel_black: { color: 0x1b1b1d, roughness: 0.4, metalness: 1 }, steel: { color: 0xc9cbcc, roughness: 0.3, metalness: 1 },
+              steel_zinc: { color: 0xc9cbcc, roughness: 0.3, metalness: 1 }, steel_brushed: { color: 0xd2d4d6, roughness: 0.28, metalness: 1, anisotropy: 0.7 },
+              stone: { color: c, roughness: 0.95 }, rubber: { color: 0x1a1a1a, roughness: 0.8 }, handle: { color: 0x19191b, roughness: 0.5, clearcoat: 0.2 } }[kind];
+  return new THREE.MeshPhysicalMaterial(k || { color: c, roughness: 0.55 });
+}
+const layerU = { value: (SC.layer || 0.2) * MM };
+
+// --- the model ---------------------------------------------------------------------
+const rows = Object.fromEntries(SC.parts.map(p => [p.name, p]));
+const gltf = await new GLTFLoader().loadAsync('model.glb');
+const parts = [];
+gltf.scene.traverse(o => { if (o.isMesh && rows[o.name]) parts.push(o); });
+for (const o of parts) {
+  o.userData.row = rows[o.name];
+  o.userData.away = cad(o.userData.row.explode).multiplyScalar(MM);
+  o.userData.k = 0;                                                 // how far apart this part is now, 0..1
+  o.castShadow = o.receiveShadow = true;
+  o.matrixAutoUpdate = false;
+}
+scene.add(gltf.scene);
+const ways = Object.assign({ '': {} }, SC.colourways || {});
+function dress(name) {
+  const way = ways[name] || {};
+  for (const o of parts) {
+    const r = o.userData.row;
+    o.material = r.kind === 'print' ? printed(r, way[r.base] || way['*'] || r.filament) : other(r, way[r.base] || r.kind);
+  }
+  const bd = PAL.backdrop[way.backdrop || SC.backdrop || 'paper'] || '#d9d6d0';
+  const c = hex(bd), hsl = {}; c.getHSL(hsl);
+  const dark = hsl.l < 0.35;
+  document.body.classList.toggle('dark', dark);
+  document.body.style.setProperty('--bg1', '#' + c.clone().offsetHSL(0, 0, dark ? 0.12 : 0.1).getHexString());
+  document.body.style.setProperty('--bg0', '#' + c.clone().offsetHSL(0, 0, dark ? -0.06 : -0.08).getHexString());
+  ground.material.opacity = dark ? 0.45 : 0.22;
+}
+for (const name of Object.keys(ways)) $('ways').add(new Option(name ? name[0].toUpperCase() + name.slice(1) : 'Standard colours', name));
+$('ways').hidden = Object.keys(ways).length < 2;
+$('ways').onchange = e => dress(e.target.value);
+dress('');
+
+// --- state: what the picture should be, and easing towards it -----------------------
+const S = { explode: 0, step: -1, move: null, phase: 0, camFrom: null, camTo: null, camT: 1 };
+const motion = SC.motion || {};
+const moveName = Object.keys(motion)[0];
+if (moveName) { $('bmove').hidden = false; }
+const inMove = (r, mv) => mv.parts.includes(r.base) || mv.parts.includes(r.name);
+const M = new THREE.Matrix4(), T = new THREE.Matrix4(), R = new THREE.Matrix4();
+function place(dt) {
+  const mv = S.move ? motion[S.move] : null;
+  if (mv) S.phase += dt / 2.2;
+  for (const o of parts) {
+    const r = o.userData.row;
+    const waits = S.step >= 0 && r.step > S.step;                  // not on yet: apart and unseen until its step
+    const want = S.step >= 0 ? 0 : S.explode;
+    o.userData.k = waits ? 1 : o.userData.k + (want - o.userData.k) * Math.min(1, dt * 4);
+    o.visible = !waits;
+    M.makeTranslation(o.userData.away.x * o.userData.k, o.userData.away.y * o.userData.k, o.userData.away.z * o.userData.k);
+    if (mv && inMove(r, mv)) {
+      const piv = cad(mv.pivot).multiplyScalar(MM), s = Math.sin(2 * Math.PI * S.phase);
+      const ang = THREE.MathUtils.degToRad(mv.swing || 0) * Math.sin(2 * Math.PI * S.phase + (mv.lag || 0));
+      R.makeRotationAxis(cad(mv.swing_axis).normalize(), ang);
+      const sl = cad(mv.slide_dir).normalize().multiplyScalar((mv.slide || 0) * MM * s);
+      M.multiply(T.makeTranslation(piv.x, piv.y, piv.z)).multiply(R).multiply(T.makeTranslation(-piv.x, -piv.y, -piv.z))
+       .multiply(T.makeTranslation(sl.x, sl.y, sl.z));
+    }
+    o.matrix.copy(M); o.matrixWorldNeedsUpdate = true;
+  }
+}
+
+// --- camera ------------------------------------------------------------------------
+function corners(names, k) {
+  const pts = [];
+  for (const o of parts) {
+    const r = o.userData.row;
+    if (names && !names.includes(r.base) && !names.includes(r.name)) continue;
+    const b = r.box, d = r.explode;
+    for (const x of [b[0], b[3]]) for (const y of [b[1], b[4]]) for (const z of [b[2], b[5]])
+      pts.push(cad([x + d[0] * k, y + d[1] * k, z + d[2] * k]).multiplyScalar(MM));
+  }
+  return pts;
+}
+function view(shot, ms = 900) {
+  const k = shot.explode || 0;
+  let pts = corners(shot.parts, k);
+  if (shot.box) { const b = shot.box; pts = [cad([b[0], b[1], b[2]]).multiplyScalar(MM), cad([b[3], b[4], b[5]]).multiplyScalar(MM)]; }
+  const sphere = new THREE.Box3().setFromPoints(pts).getBoundingSphere(new THREE.Sphere());
+  const a = THREE.MathUtils.degToRad(shot.az ?? -38), e = THREE.MathUtils.degToRad(shot.el ?? 24);
+  const dir = cad([Math.sin(a) * Math.cos(e), -Math.cos(a) * Math.cos(e), Math.sin(e)]);
+  const fov = THREE.MathUtils.degToRad(camera.fov) / 2, fh = Math.atan(Math.tan(fov) * camera.aspect);
+  const dist = sphere.radius / Math.sin(Math.min(fov, fh)) * (shot.parts || shot.box ? 1.4 : 0.82);
+  S.camFrom = { p: camera.position.clone(), t: controls.target.clone() };
+  S.camTo = { p: sphere.center.clone().addScaledVector(dir, dist), t: sphere.center.clone() };
+  S.camT = ms ? 0 : 1; S.camMs = ms;
+  if (!ms) { camera.position.copy(S.camTo.p); controls.target.copy(S.camTo.t); }
+  setExplode(k);
+}
+const ease = t => t * t * t * (t * (6 * t - 15) + 10);
+const shots = (SC.shots || []).filter(s => !s.labels && !s.hide);
+const builtin = [{ name: 'front', az: 0, el: 8 }, { name: 'side', az: 90, el: 8 }, { name: 'top', az: 0, el: 88 }];
+const all = shots.length ? shots : [{ name: 'hero', az: -38, el: 24 }, ...builtin];
+const nice = n => n.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+for (const s of all) {
+  const b = document.createElement('button');
+  b.textContent = nice(s.name);
+  b.onclick = () => { leaveSteps(); view(s); };
+  $('views').appendChild(b);
+}
+
+// --- controls on the page ------------------------------------------------------------
+function setExplode(k) { S.explode = k; $('slider').value = k; $('bexplode').textContent = k > 0.5 ? 'Assemble' : 'Explode'; $('bexplode').classList.toggle('on', k > 0.5); }
+$('slider').oninput = e => { leaveSteps(); setExplode(+e.target.value); for (const o of parts) o.userData.k = S.explode; };
+$('bexplode').onclick = () => { leaveSteps(); setExplode(S.explode > 0.5 ? 0 : 1); };
+$('bspin').onclick = e => { controls.autoRotate = !controls.autoRotate; e.target.classList.toggle('on', controls.autoRotate); };
+$('bmove').onclick = e => { leaveSteps(); setExplode(0); S.move = S.move ? null : moveName; S.phase = 0; e.target.classList.toggle('on', !!S.move); };
+const steps = SC.steps || [];
+const lastStep = Math.max(...SC.parts.map(p => p.step));
+function showStep(i) {
+  const to = Math.max(0, Math.min(lastStep, i));
+  for (const o of parts) if (o.userData.row.step === to && to > S.step) o.userData.k = 1;   // this step's parts come in from apart
+  S.step = to; S.move = null; $('bmove').classList.remove('on');
+  const st = steps[S.step] || {};
+  $('step').style.display = 'block'; $('bsteps').classList.add('on');
+  $('stepn').textContent = `Step ${S.step + 1} of ${lastStep + 1}`;
+  $('stept').textContent = st.title || ''; $('stepx').textContent = st.text || '';
+}
+function leaveSteps() { if (S.step < 0) return; S.step = -1; $('step').style.display = 'none'; $('bsteps').classList.remove('on'); }
+$('bsteps').onclick = () => S.step < 0 ? (setExplode(0), showStep(0)) : leaveSteps();
+$('next').onclick = () => showStep(S.step + 1);
+$('prev').onclick = () => showStep(S.step - 1);
+$('stepoff').onclick = leaveSteps;
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' && S.step >= 0) showStep(S.step + 1);
+  if (e.key === 'ArrowLeft' && S.step >= 0) showStep(S.step - 1);
+  if (e.key === 'e') $('bexplode').click();
+  if (e.key === ' ') { e.preventDefault(); $('bspin').click(); }
+});
+
+// --- naming what is under the pointer ----------------------------------------------
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+const what = r => r.kind === 'print' ? `${nice(r.base)} · printed, ${(r.filament || r.material || 'PLA').split(':')[0].replace('_', ' ')}`
+                                     : `${nice(r.base)} · ${r.kind.replace(/_/g, ' ')}`;
+let down = false;
+renderer.domElement.addEventListener('pointerdown', () => { down = true; $('tip').style.display = 'none'; controls.autoRotate && $('bspin').click(); });
+addEventListener('pointerup', () => down = false);
+renderer.domElement.addEventListener('pointermove', e => {
+  if (down || e.pointerType === 'touch') return;
+  mouse.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(parts.filter(o => o.visible), false)[0];
+  const tip = $('tip');
+  if (!hit) { tip.style.display = 'none'; return; }
+  tip.textContent = what(hit.object.userData.row);
+  tip.style.display = 'block'; tip.style.left = e.clientX + 14 + 'px'; tip.style.top = e.clientY + 14 + 'px';
+});
+renderer.domElement.addEventListener('dblclick', e => {              // double click a part: look at it
+  mouse.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(parts.filter(o => o.visible), false)[0];
+  if (!hit) return view(all[0]);
+  const d = camera.position.clone().sub(controls.target).normalize();
+  const el = Math.asin(d.y), az = Math.atan2(d.x, d.z);
+  view({ parts: [hit.object.name], az: THREE.MathUtils.radToDeg(az), el: THREE.MathUtils.radToDeg(el), explode: S.explode });
+});
+
+function size() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+}
+addEventListener('resize', size); size();
+view(all[0], 0);
+$('load').remove();
+let last = performance.now();
+renderer.setAnimationLoop(now => {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (S.camT < 1) {
+    S.camT = Math.min(1, S.camT + dt * 1000 / S.camMs);
+    const e = ease(S.camT);
+    camera.position.lerpVectors(S.camFrom.p, S.camTo.p, e); controls.target.lerpVectors(S.camFrom.t, S.camTo.t, e);
+  }
+  place(dt);
+  controls.update();
+  // layers no finer than about 2.5 pixels, as in the rendered pictures
+  const px = camera.position.distanceTo(controls.target) * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / innerHeight / Math.min(devicePixelRatio, 2);
+  layerU.value = (SC.layer || 0.2) * MM * Math.max(1, Math.ceil(2.5 * px / ((SC.layer || 0.2) * MM)));
+  const d = camera.position.clone().sub(controls.target).normalize();   // the light stays over the viewer's left shoulder
+  const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), d).normalize();
+  key.position.copy(centre).addScaledVector(d, reach * 2).addScaledVector(right, -reach * 2.5).add(new THREE.Vector3(0, reach * 4.5, 0));
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
