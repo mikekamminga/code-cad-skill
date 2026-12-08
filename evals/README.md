@@ -8,7 +8,7 @@ claude plugin eval . --allow-tools Bash Write Edit --runs 1 --max-cost-usd 15 --
 
 One case only: add `--case cable-hook`. Results go to `evals/results/`. Each run is a full agent on your own account; three cases with and without the skill are six runs.
 
-The cases need `freecadcmd` on the computer. The runs are sandboxed; if FreeCAD cannot start inside the sandbox, the design cases fail for both arms and only `review-bracket` says anything.
+The design cases need `freecadcmd`, and on macOS it does not start inside the sandbox these runs use (see the results below): today only `review-bracket` can be scored this way.
 
 | Case | Asks for | What it shows |
 | --- | --- | --- |
@@ -22,4 +22,6 @@ The cases need `freecadcmd` on the computer. The runs are sandboxed; if FreeCAD 
 
 Its list of what was unclear or missing led to these changes: places of printing faults given in assembly coordinates; a build script that is the same for every project; pictures with surroundings drawn pale, the size of the printed parts in the title and a chosen cut plane; a `brief()` source for numbers the owner gave; countersunk screws, `sh.aimed` and `sh.chamfer_rim` for parts that lie on another face; strength sums on the printed skin, and walls and infill passed to the slicer; table contents on the API page; a note when a project's copy of the library is old. Not done from its list: a check that a bed chamfer exists, a profile with arcs, sums for a bracket on its screws, limiting the "not calibrated" warning to the numbers a build used.
 
-**With and without the skill (`claude plugin eval`).** Only `review-bracket` has been run, once per arm, twice: 0.75 against 0.75, then 1.00 against 0.75. In neither run did the agent call the skill, so these numbers say nothing about the skill yet. The two design cases have not been run: they need Bash and Write granted and FreeCAD to start inside the eval sandbox, which is untested.
+**With and without the skill (`claude plugin eval`).** Only `review-bracket` has been run, once per arm, twice: 0.75 against 0.75, then 1.00 against 0.75. In neither run did the agent call the skill, so these numbers say nothing about the skill yet. `cable-hook` was then run once with the skill only. The skill was called, but **FreeCAD cannot start inside the eval sandbox on macOS**: Qt asks the system which processor features exist, the sandbox refuses the question, and FreeCAD aborts ("Incompatible processor"). The agent wrote the project, built nothing, and said so plainly instead of handing over an unchecked file, which is what the skill asks for. So the two design cases cannot be scored with `claude plugin eval` here; `sensor-case` has not been run at all.
+
+Until that is solved, the design cases are run by hand, as the first trial was: give a fresh agent the path of `skills/code-cad/SKILL.md`, the text of a case's `prompt.md` and a folder to work in, ask for the result and a list of everything that was unclear, and run the same brief once more without the skill for comparison. That comparison without the skill has not been done yet.
