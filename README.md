@@ -23,6 +23,18 @@ The checks work like a linter for objects: each finding has a rule number, a par
 
 **Status: version 0.2.** 3D printing (FDM, 0.4 mm nozzle) is the only process built. The library, the checks, the starter project and one example run and are tested with planted faults. A fresh agent given only this skill and a six-line brief designed the wall hook that is now the second example; what it found unclear was fixed (see `evals/README.md`). **Nothing designed with this skill has been printed yet**, and the test pieces for calibrating a printer have been built and sliced but not printed. The process numbers come from published guides, each with its source; see `docs/research`.
 
+The starter project, as the build draws it (assembled, cut open, exploded in the order of assembly):
+
+![The starter: a small case for a circuit board](docs/img/starter-assembled.png)
+
+Each part as it lies on the bed. Blue is the face on the bed, amber a bridge, red would be a face that needs support:
+
+![The starter's two parts as printed](docs/img/starter-print.png)
+
+The second example, designed by a fresh agent from a six-line brief with only this skill:
+
+![A wall hook for a coil of cable](docs/img/wall-hook-assembled.png)
+
 ## What you need
 
 - FreeCAD with its command line `freecadcmd` (tested with FreeCAD 1.1 on macOS).
