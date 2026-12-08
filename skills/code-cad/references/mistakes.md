@@ -25,6 +25,7 @@ These come from real projects built this way (cases for electronics, mounts, a s
 | A sliver of wall nobody drew: 0.2 mm left between a window and the rim above it | P105, P106 (rays); in `layout()`, a rule such as "the rim is at least 2 mm above the window" |
 | A size read from `BoundBox` that was 3 mm too large round a cone | `sh.size`, `sh.tight_box` |
 | A later feature filling a hole cut earlier | Join everything, then cut all holes in one `cut_all` |
+| A post standing half a millimetre from a wall: a crevice that prints as a mess and a post that is weaker than it need be | P108 reports the narrowest gap (it found this one in the starter project); tie the post to the wall with a web |
 | A coordinate typed in one part that should have followed another part | Everything in `layout()`; B601 shows when an unrelated part moved |
 
 ## Printing

@@ -79,7 +79,7 @@ The library by module, with every function, is in `references/cadkit-api.md`. Re
 
 ## What the build checks, and what it cannot
 
-Checked: solids valid (G), parts not overlapping (A201), each part can reach its place along its direction and the tool has room (A210, A211), tolerance stacks (A220), overhangs, ceilings and bridges on the chosen bed face (P101 to P107), wall and skin thickness by rays (P105, P106), widths in whole lines and heights in whole layers (P110, P111), bed size (P120), plastic round inserts (S301), bending in arms and strain in clips (S310, S311), unmeasured numbers (M401, M402), changes since the accepted build (B601), and what the slicer makes of it: slices at all, support it would add, time and grams (X501 to X512).
+Checked: solids valid (G), parts not overlapping (A201), each part can reach its place along its direction and the tool has room (A210, A211), tolerance stacks (A220), overhangs, ceilings and bridges on the chosen bed face (P101 to P107), wall and skin thickness and narrow slots by rays (P105, P106, P108), widths in whole lines and heights in whole layers (P110, P111), bed size (P120), plastic round inserts (S301), bending in arms and strain in clips (S310, S311), unmeasured numbers (M401, M402), changes since the accepted build (B601), and what the slicer makes of it: slices at all, support it would add, time and grams (X501 to X512).
 
 Not checked by anything here, so think and say so: warping of large flat parts, where the seam falls, surface quality, heat and creep, fatigue, whether a hand or a cable physically fits where a person needs it, and how flexible parts feel. Strength sums are hand formulas for "three times too thin", not for the last 20 %.
 

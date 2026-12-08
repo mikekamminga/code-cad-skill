@@ -39,13 +39,14 @@ A210 is the check that most often shows a real design mistake: a lip, a lid's ri
 | P105 | Thinnest wall, measured with rays (warning) | `min_wall` (0.84 mm) | Thicken to whole lines, or move the hole or edge that leaves the sliver |
 | P106 | Thinnest floor or skin (warning) | `min_skin` (0.6 mm) | Thicken; a one-layer skin over a screw well is intended, so say so |
 | P107 | A ceiling round a hole that goes up through it | band at most two lines wide | `ft.counterbore_below` leaves a one-layer skin; or print the other way up |
+| P108 | Narrowest slot or small hole inside the part, measured with rays through the air (warning) | `clearance_in_place` (0.3 mm) | Widen it, or close it in the model |
 | P110 | Named thin features are whole lines | `line` (0.42), at least `min_lines` | `process.lines(p, n)` |
 | P111 | Named fit heights are whole layers | `layer` (0.2) | `process.layers(p, h)` |
 | P120 | The part as printed fits the bed | `PRINTER["bed"]` | Split or turn |
 
 How P101 to P103 work: every face of the solid, lying as it prints, is sorted by where its normal points. Flat faces looking down are ceilings; each is tested for plastic under its edges and for the longest straight span between supported edges. This is exact for flat ceilings and good for cones and cylinders. Blind spots: freeform surfaces are sampled coarsely; a bridge that is supported only at two corners counts as supported; nothing knows about cooling or speed. The slicer is the second opinion (X502).
 
-P105 and P106 cast about 1,500 rays into the plastic from the surface and take the distance to the opposite face. They find slivers nobody typed, but they sample: a thin spot smaller than a few mm across can be missed. P110 and P111 only look at the features listed in `thin_features()`: list every wall, lip and step whose size matters.
+P105 and P106 cast about 1,500 rays into the plastic from the surface and take the distance to the opposite face; P108 does the same outward, through the air. They find slivers nobody typed, but they sample: a thin spot smaller than a few mm across can be missed. P110 and P111 only look at the features listed in `thin_features()`: list every wall, lip and step whose size matters.
 
 ## S: strength and fasteners
 

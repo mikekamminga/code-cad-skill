@@ -165,7 +165,7 @@ Tables: `TINY`, `DIRECTIONS`
 - `lint_overlaps(rep, shapes, intended=())` A201: no two things share space, except pairs that are meant to (a soft part squeezed, a screw in its thread). intended: pairs of base names, e.g. {("foot", "base_tray")}.
 - `bed_faces(shape, process)` How the part would print on each of its six sides, best first: [(bed_face, support_mm2, bridge_mm, height_mm, contact_mm2)]. Support is overhang plus ceilings in the air. Only flat sides with real contact are listed. A help for choosing, not a verdict: it knows nothing of loads.
 - `lint_printing(rep, name, shape, process, bed_face=None, bed=None, level='error')` P101 overhang, P102 floating ceiling, P103 bridge, P104 bed contact, P107 ceiling with a hole through it, P120 bed size. Returns the print_report dict.
-- `lint_thickness(rep, name, shape, process, level='warn')` P105 thin wall, P106 thin skin, measured with rays (see thickness).
+- `lint_thickness(rep, name, shape, process, level='warn')` P105 thin wall, P106 thin skin, P108 narrow slot, measured with rays (see thickness).
 - `lint_multiples(rep, items, process)` P110 widths in whole lines, P111 heights in whole layers. items: [(part, what, value, "line" | "layer")].
 - `lint_inserts(rep, name, shape, holes, min_wall)` S301: plastic around every heat-set insert or screw hole. holes: [(x, y, z, hole_d)] as assembled, z a height inside the hole.
 - `lint_unverified(rep, profiles, level='warn', show=12)` M401: sizes of bought parts that nobody has measured yet.

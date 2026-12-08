@@ -131,11 +131,12 @@ def thickness(shape, samples=1500, most=8.0, lin=0.08):
     From sample points on the surface a ray goes straight into the plastic;
     where it comes out through a face that looks the other way (within about
     25 degrees), the distance is a wall thickness. Corners and chamfers do
-    not count. Returns dict(walls, floors) each with min, where (x, y, z) and
-    count; walls are upright, floors are flat-lying skins. None if nothing
-    thinner than `most` was found."""
+    not count. Returns dict(walls, floors, gaps) each with min, where (x, y, z)
+    and count; walls are upright, floors are flat-lying skins, gaps are the
+    same measured through the air (a slot or a small hole inside the part).
+    None if nothing thinner than `most` was found."""
     tri = mesh_tris(shape, lin)
-    out = dict(walls=None, floors=None)
+    out = dict(walls=None, floors=None, gaps=None)
     if not len(tri):
         return out
     nrm = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
@@ -147,7 +148,7 @@ def thickness(shape, samples=1500, most=8.0, lin=0.08):
     idx = np.arange(len(tri)) if len(tri) <= samples else \
         rng.choice(len(tri), size=samples, replace=False, p=area / area.sum())
     chunk = max(1, 1500000 // len(tri))
-    found = []
+    found, slots = [], []
     for i in range(0, len(idx), chunk):
         ii = idx[i:i + chunk]
         t = _ray_hits(cen[ii] - nrm[ii] * 1e-3, -nrm[ii], tri)
@@ -156,11 +157,21 @@ def thickness(shape, samples=1500, most=8.0, lin=0.08):
         back = (nrm[ii] * nrm[j]).sum(-1) < -0.9
         for k in np.nonzero(back & (tt < most))[0]:
             found.append((tt[k], ii[k]))
+        # the same outward, through the air: a slot or hole inside the part
+        t = _ray_hits(cen[ii] + nrm[ii] * 1e-3, nrm[ii], tri)
+        j = t.argmin(axis=1)
+        tt = t[np.arange(len(ii)), j]
+        back = (nrm[ii] * nrm[j]).sum(-1) < -0.9
+        for k in np.nonzero(back & (tt < most))[0]:
+            slots.append((tt[k], ii[k]))
     for kind, flat in (("walls", False), ("floors", True)):
         sel = [(t, i) for t, i in found if (abs(nrm[i][2]) > 0.9) == flat]
         if sel:
             t, i = min(sel)
             out[kind] = dict(min=float(t), where=tuple(float(c) for c in cen[i]), count=len(sel))
+    if slots:
+        t, i = min(slots)
+        out["gaps"] = dict(min=float(t), where=tuple(float(c) for c in cen[i]), count=len(slots))
     return out
 
 
@@ -515,7 +526,7 @@ def lint_printing(rep, name, shape, process, bed_face=None, bed=None, level="err
 
 
 def lint_thickness(rep, name, shape, process, level="warn"):
-    """P105 thin wall, P106 thin skin, measured with rays (see thickness)."""
+    """P105 thin wall, P106 thin skin, P108 narrow slot, measured with rays (see thickness)."""
     t = thickness(shape)
     for kind, rule, key, what in (("walls", "P105", "min_wall", "thinnest wall"),
                                   ("floors", "P106", "min_skin", "thinnest floor or skin")):
@@ -525,6 +536,13 @@ def lint_thickness(rep, name, shape, process, level="warn"):
         rep.check(rule, name, what, t[kind]["min"], t[kind]["min"] >= process[key] - 0.02,
                   limit=">= %g" % process[key], where="x %.1f y %.1f z %.1f (as assembled)" % (x, y, z),
                   level=level, fix="thicken it to a whole number of lines or layers, or say why it is thin")
+    if t["gaps"] is not None:
+        x, y, z = t["gaps"]["where"]
+        least = float(process["clearance_in_place"])
+        rep.check("P108", name, "narrowest slot or hole inside the part", t["gaps"]["min"],
+                  t["gaps"]["min"] >= least - 0.02, limit=">= %g" % least,
+                  where="x %.1f y %.1f z %.1f (as assembled)" % (x, y, z), level=level,
+                  fix="a gap this narrow prints shut: widen it, or close it in the model")
     return t
 
 

@@ -72,6 +72,7 @@ def layout(over=None):
     L["floor"] = process.layers(p, L["FLOOR"])
     L["lid_t"] = process.layers(p, L["LID_T"])
     L["col_r"] = process.hole_d(p, float(INSERT_LID["hole"])) / 2 + float(INSERT_LID["wall"])
+    L["post_r"] = process.hole_d(p, float(INSERT_BOARD["hole"])) / 2 + float(INSERT_BOARD["wall"])
     # the cavity: the board with air round it, and room for the four columns beside it
     L["in_x"] = b["l"] + 2 * L["GAP"]
     L["in_y"] = b["w"] + 2 * L["GAP"] + 4 * L["col_r"]
@@ -106,6 +107,12 @@ def base(L):
     for x, y in L["board_holes"]:       # posts under the board, each on a cone
         post, hole = ft.insert_boss(x, y, L["floor"] - 0.2, L["STANDOFF"] + 0.2, INSERT_BOARD, p)
         body = sh.joined(body, post, "board post")
+        # a post this near a wall leaves a crevice under half a mm wide that
+        # prints badly: tie the post to the wall with a web as wide as itself
+        side = 1 if x > 0 else -1
+        web = sh.box(min(x, side * (L["in_x"] / 2 + 0.2)), y - L["post_r"], L["floor"] - 0.2,
+                     L["in_x"] / 2 + 0.2 - abs(x), 2 * L["post_r"], L["STANDOFF"] + 0.2)
+        body = sh.joined(body, web, "web from board post to wall")
         cuts.append(hole)
     # the plug's way in: a window in the +x wall with its top corners cut for printing
     cuts.append(ft.window_x(L["in_x"] / 2 - 1.0, 0, L["usb_z"] - b["plug_h"] / 2, b["plug_w"],

@@ -143,6 +143,14 @@ t = quiet(checks.lint_thickness, rep, "t", sh.fuse_all([sh.box(0, 0, 0, 30, 30, 
 expect("a 2.1 mm wall passes and is measured", "P105" not in rules(rep, "warn") and abs(t["walls"]["min"] - 2.1) < 0.1,
        "%.2f" % t["walls"]["min"])
 rep = Report()
+t = quiet(checks.lint_thickness, rep, "t", sh.box(0, 0, 0, 30, 30, 6).cut(sh.box(10, 5, 2, 0.2, 20, 5)), P)
+expect("P108 a 0.2 mm slot would print shut", "P108" in rules(rep, "warn") and abs(t["gaps"]["min"] - 0.2) < 0.03,
+       "%.2f" % t["gaps"]["min"])
+rep = Report()
+t = quiet(checks.lint_thickness, rep, "t", sh.box(0, 0, 0, 30, 30, 6).cut(sh.box(10, 5, 2, 1.0, 20, 5)), P)
+expect("a 1 mm slot passes and is measured", "P108" not in rules(rep, "warn") and abs(t["gaps"]["min"] - 1.0) < 0.05,
+       "%.2f" % t["gaps"]["min"])
+rep = Report()
 quiet(checks.lint_multiples, rep, [("t", "wall of 1.0", 1.0, "line"), ("t", "wall of 0.63", 0.63, "line"),
                                    ("t", "step of 1.9", 1.9, "layer")], P)
 expect("P110 and P111: 1.0 and 0.63 are not whole lines, 1.9 not whole layers",
