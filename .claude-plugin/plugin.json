@@ -1,0 +1,15 @@
+{
+  "name": "code-cad",
+  "description": "Design physical parts as code (FreeCAD Python) and check them like a linter before printing: printability, fit, assembly order, fasteners, strength, with a slicer as second opinion.",
+  "version": "0.1.0",
+  "keywords": [
+    "cad",
+    "freecad",
+    "3d-printing",
+    "dfm",
+    "design-for-manufacturing"
+  ],
+  "author": {
+    "name": "code-cad-skill maintainers"
+  }
+}

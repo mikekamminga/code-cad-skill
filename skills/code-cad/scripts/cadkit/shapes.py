@@ -1,0 +1,281 @@
+"""Solid shapes and moves, on FreeCAD's Part module.
+
+Everything is in mm. z is up. A function returns a new shape and changes
+nothing it was given.
+"""
+
+import math
+
+import Part
+from FreeCAD import Vector as V
+
+EPS = 1e-6
+
+
+# --- plain solids -----------------------------------------------------------
+def box(x0, y0, z0, dx, dy, dz):
+    """Box from its lowest corner."""
+    return Part.makeBox(dx, dy, dz, V(x0, y0, z0))
+
+
+def cbox(cx, cy, z0, dx, dy, dz):
+    """Box centred on (cx, cy), standing on z0."""
+    return box(cx - dx / 2, cy - dy / 2, z0, dx, dy, dz)
+
+
+def cyl(x, y, z0, r, h):
+    """Upright cylinder standing on z0."""
+    return Part.makeCylinder(r, h, V(x, y, z0))
+
+
+def cyl_x(x0, y, z, r, length):
+    """Cylinder along +x, starting at x0."""
+    return Part.makeCylinder(r, length, V(x0, y, z), V(1, 0, 0))
+
+
+def cyl_y(x, y0, z, r, length):
+    """Cylinder along +y, starting at y0."""
+    return Part.makeCylinder(r, length, V(x, y0, z), V(0, 1, 0))
+
+
+def cone(x, y, z0, r0, r1, h):
+    """Upright cone or frustum: radius r0 at z0, r1 at z0 + h."""
+    if abs(r0 - r1) < EPS:
+        return cyl(x, y, z0, r0, h)
+    return Part.makeCone(r0, r1, h, V(x, y, z0))
+
+
+def hexagon(x, y, z0, across_flats, h):
+    """Upright hexagonal prism (a nut, a nut trap). Two flats face +y and -y."""
+    r = across_flats / math.sqrt(3.0)
+    pts = [(x + r * math.cos(math.radians(60 * i)), y + r * math.sin(math.radians(60 * i)))
+           for i in range(6)]
+    return prism(pts, z0, h)
+
+
+def rbox(cx, cy, z0, dx, dy, dz, r, chamfer=0.0, bottom_fillet=0.0,
+         chamfer_top=True, chamfer_bottom=True):
+    """Box with rounded upright edges.
+
+    chamfer        breaks the top and bottom rims (a bed-side chamfer hides
+                   the squashed first layer; see the printing rules).
+    bottom_fillet  rounds the bottom rim instead; for a cavity this leaves a
+                   rounded inside corner between floor and wall.
+    A fillet or chamfer the kernel refuses is skipped with a printed note; the
+    box itself is always returned.
+    """
+    b = cbox(cx, cy, z0, dx, dy, dz)
+    if r > 0.01:
+        upright = [e for e in b.Edges
+                   if abs(e.Vertexes[0].X - e.Vertexes[-1].X) < EPS
+                   and abs(e.Vertexes[0].Y - e.Vertexes[-1].Y) < EPS]
+        b = b.makeFillet(r, upright)
+    if bottom_fillet > 0:
+        rim = [e for e in b.Edges if all(abs(v.Z - z0) < EPS for v in e.Vertexes)]
+        try:
+            b = b.makeFillet(bottom_fillet, rim)
+        except Exception as exc:
+            print("  (bottom fillet skipped: %s)" % exc)
+    if chamfer > 0:
+        rims = [e for e in b.Edges
+                if (chamfer_bottom and all(abs(v.Z - z0) < EPS for v in e.Vertexes))
+                or (chamfer_top and all(abs(v.Z - (z0 + dz)) < EPS for v in e.Vertexes))]
+        try:
+            b = b.makeChamfer(chamfer, rims)
+        except Exception as exc:
+            print("  (rim chamfer skipped: %s)" % exc)
+    return b
+
+
+# --- prisms and solids of revolution ----------------------------------------
+def _face(points):
+    pts = [V(*p) for p in points]
+    return Part.Face(Part.makePolygon(pts + [pts[0]]))
+
+
+def prism(points_xy, z0, h):
+    """Upright prism on a closed polygon given in (x, y)."""
+    return _face([(x, y, z0) for x, y in points_xy]).extrude(V(0, 0, h))
+
+
+def prism_x(points_yz, x0, dx):
+    """Prism along +x on a closed polygon given in (y, z)."""
+    return _face([(x0, y, z) for y, z in points_yz]).extrude(V(dx, 0, 0))
+
+
+def prism_y(points_xz, y0, dy):
+    """Prism along +y on a closed polygon given in (x, z)."""
+    return _face([(x, y0, z) for x, z in points_xz]).extrude(V(0, dy, 0))
+
+
+def revolve(points_rz, x=0.0, y=0.0):
+    """Solid of revolution about an upright axis through (x, y), from a closed
+    polygon given in (radius, z)."""
+    s = _face([(r, 0, z) for r, z in points_rz]).revolve(V(0, 0, 0), V(0, 0, 1), 360)
+    if x or y:
+        s.translate(V(x, y, 0))
+    return s
+
+
+def fin(points_rz, thickness, angle_deg):
+    """A flat plate standing on edge: polygon in (radius, z), `thickness`
+    wide, turned about the z axis by angle_deg."""
+    f = _face([(r, -thickness / 2, z) for r, z in points_rz]).extrude(V(0, thickness, 0))
+    f.rotate(V(0, 0, 0), V(0, 0, 1), angle_deg)
+    return f
+
+
+def tube(points, r):
+    """A round rod along a path of straight pieces: a wire, a cable, the room
+    a tool needs. points: (x, y, z) tuples."""
+    out = []
+    pts = [V(*p) for p in points]
+    for a, b in zip(pts, pts[1:]):
+        d = b - a
+        if d.Length < EPS:
+            continue
+        out.append(Part.makeCylinder(r, d.Length, a, d))
+        out.append(Part.makeSphere(r, b))
+    out.append(Part.makeSphere(r, pts[0]))
+    return fuse_all(out)
+
+
+def path_length(points):
+    """Length of a line through the points."""
+    pts = [V(*p) for p in points]
+    return sum((b - a).Length for a, b in zip(pts, pts[1:]))
+
+
+# --- rings and arcs about the z axis -----------------------------------------
+def on_circle(r, angle_deg):
+    """(x, y) of the point at angle_deg on a circle of radius r."""
+    return r * math.cos(math.radians(angle_deg)), r * math.sin(math.radians(angle_deg))
+
+
+def ring(r_out, r_in, z0, h, x=0.0, y=0.0):
+    """A flat ring (a tube with a rectangular wall), standing on z0."""
+    return cyl(x, y, z0, r_out, h).cut(cyl(x, y, z0 - 1, r_in, h + 2))
+
+
+def arc_band(r_mid, width, a0, a1, z0, h):
+    """Part of a flat ring about the z axis between the angles a0 < a1
+    (degrees, less than 180 apart)."""
+    band = ring(r_mid + width / 2, r_mid - width / 2, z0, h)
+    far = 3.0 * (r_mid + width)
+    n = 2 + int((a1 - a0) / 15.0)
+    pts = [(0.0, 0.0)] + [on_circle(far, a0 + (a1 - a0) * i / (n - 1)) for i in range(n)]
+    return band.common(prism(pts, z0 - 0.5, h + 1))
+
+
+def arc_slot(r_mid, width, a0, a1, z0, h):
+    """arc_band with round ends."""
+    ends = [cyl(*on_circle(r_mid, a), z0, width / 2, h) for a in (a0, a1)]
+    return fuse_all([arc_band(r_mid, width, a0, a1, z0, h)] + ends)
+
+
+# --- combining ---------------------------------------------------------------
+class ShapeError(Exception):
+    """A boolean did not do what the model meant."""
+
+
+def fuse_all(shapes, one_piece=False, what=""):
+    """One solid from many. Seams between them are removed. With one_piece,
+    a result in several pieces is an error: something was meant to be joined
+    on and is floating beside the body."""
+    shapes = [s for s in shapes if s is not None]
+    out = shapes[0]
+    if len(shapes) > 1:
+        out = out.fuse(list(shapes[1:]))
+    out = out.removeSplitter()
+    if one_piece and len(out.Solids) != 1:
+        raise ShapeError("%s: fused into %d pieces, not one. A feature does not touch "
+                         "the body; let it overlap by 0.2 mm." % (what or "fuse", len(out.Solids)))
+    return out
+
+
+def cut_all(shape, cutters, must_cut=False, what=""):
+    """Cut every cutter out of the shape. With must_cut, a cut that removes
+    nothing is an error: the cutter is in the wrong place (a hole that misses
+    its wall is the commonest silent mistake in code CAD)."""
+    cutters = [c for c in cutters if c is not None]
+    if not cutters:
+        return shape
+    out = shape.cut(cutters)
+    if must_cut and shape.Volume - out.Volume < 1e-6:
+        raise ShapeError("%s: the cut removed nothing; the cutter misses the part" % (what or "cut"))
+    return out
+
+
+def joined(body, feature, what=""):
+    """Add a feature to a body and make sure it is really attached."""
+    return fuse_all([body, feature], one_piece=True, what=what)
+
+
+def holed(body, cutter, what=""):
+    """Cut one opening and make sure it really removed something."""
+    return cut_all(body, [cutter], must_cut=True, what=what)
+
+
+# --- moving ------------------------------------------------------------------
+def moved(shape, dx=0.0, dy=0.0, dz=0.0):
+    """A copy of the shape, moved."""
+    s = shape.copy()
+    s.translate(V(dx, dy, dz))
+    return s
+
+
+def rotated(shape, axis, angle_deg, about=(0, 0, 0)):
+    """axis: 'x', 'y', 'z' or a vector."""
+    s = shape.copy()
+    ax = dict(x=V(1, 0, 0), y=V(0, 1, 0), z=V(0, 0, 1)).get(axis) if isinstance(axis, str) else V(*axis)
+    s.rotate(V(*about), ax, angle_deg)
+    return s
+
+
+def mirrored(shape, plane="x"):
+    """Mirror in the plane x = 0 ('x'), y = 0 ('y') or z = 0 ('z')."""
+    n = dict(x=V(1, 0, 0), y=V(0, 1, 0), z=V(0, 0, 1))[plane]
+    return shape.mirror(V(0, 0, 0), n)
+
+
+# How a part is turned from the way it is modelled (as assembled) to the way
+# it lies on the print bed. The bed face is named by the direction it points
+# in the assembly.
+BED_FACES = {
+    None: None, "": None, "-z": None,           # as modelled: its underside on the bed
+    "+z": ("x", 180), "flip": ("x", 180),       # upside down
+    "-y": ("x", 90), "+y": ("x", -90),
+    "-x": ("y", -90), "+x": ("y", 90),
+}
+
+
+def on_bed(shape, bed_face=None, centre=True):
+    """The part the way it lies on the print bed: the face that points in the
+    direction `bed_face` in the assembly ('-z', '+z', '-x', '+x', '-y', '+y')
+    is turned down and set on z = 0. With centre, x and y are centred too."""
+    if bed_face not in BED_FACES:
+        raise ValueError("bed face %r: use one of -z +z -x +x -y +y" % (bed_face,))
+    s = shape.copy()
+    turn = BED_FACES[bed_face]
+    if turn:
+        s.rotate(V(0, 0, 0), V(1, 0, 0) if turn[0] == "x" else V(0, 1, 0), turn[1])
+    bb = tight_box(s)
+    s.translate(V(-(bb.XMin + bb.XMax) / 2 if centre else 0,
+                  -(bb.YMin + bb.YMax) / 2 if centre else 0, -bb.ZMin))
+    return s
+
+
+# --- measuring ---------------------------------------------------------------
+def tight_box(shape):
+    """Bounding box that follows the shape. The plain BoundBox can be several
+    mm too large around cones, fillets and turned parts."""
+    try:
+        return shape.optimalBoundingBox(False)
+    except Exception:
+        return shape.BoundBox
+
+
+def size(shape):
+    """(x, y, z) of the tight box round the shape."""
+    bb = tight_box(shape)
+    return bb.XLength, bb.YLength, bb.ZLength

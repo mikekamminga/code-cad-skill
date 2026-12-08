@@ -1,0 +1,115 @@
+# code-cad
+
+A skill for coding agents (Claude Code and others that read `SKILL.md`) to design physical parts as code and check them before anyone prints them.
+
+The agent writes a part as a small Python project. One command builds it in FreeCAD, measures it against the rules of the process that will make it, asks a slicer for a second opinion, and ends in one line:
+
+```
+RESULT: 2 printed parts, 56 x 51 x 24 mm, 2 warnings: ok
+```
+
+The checks work like a linter for objects: each finding has a rule number, a part, a place and a fix.
+
+| Family | What is checked |
+| --- | --- |
+| G | Solids are valid and in one piece; a cut that misses or a feature that floats is an error |
+| A | Parts do not overlap; each part can reach its place in the order of assembly; each screw's tool has room; tolerance stacks |
+| P | Printing on the chosen bed face without support: overhangs, ceilings, bridges, thin walls and skins, whole lines and layers, bed size |
+| S | Plastic round heat-set inserts; bending in arms; strain in clips |
+| M | Sizes of bought parts and printer numbers that nobody has measured yet |
+| B | What changed since the build you last accepted |
+| X | The slicer: does it slice, would it add support, time and plastic |
+| R | The project's own requirements |
+
+**Status: version 0.1.** 3D printing (FDM, 0.4 mm nozzle) is the only process built. The library, the checks and the starter project run and are tested with planted faults. **Nothing designed with this skill has been printed yet**, and the test pieces for calibrating a printer have been built and sliced but not printed. The process numbers come from published guides, each with its source; see `docs/research`.
+
+## What you need
+
+- FreeCAD with its command line `freecadcmd` (tested with FreeCAD 1.1 on macOS).
+- Optional: Bambu Studio, for the slicer check. Without it that check is reported as not done.
+- Python 3 for the wrapper script. Nothing to install with pip: the checks use what ships inside FreeCAD.
+
+## Install
+
+As a plugin, from a clone of this repository:
+
+```bash
+claude plugin marketplace add /path/to/code-cad-skill
+```
+
+```bash
+claude plugin install code-cad@code-cad-skill
+```
+
+Or as a plain skill: copy or link the folder `skills/code-cad` into `~/.claude/skills/`.
+
+Then ask for a part in plain words ("design a wall mount for this router, it is 160 by 110 by 30 mm, two screws"), or check the set-up first:
+
+```bash
+python3 skills/code-cad/scripts/cad.py doctor
+```
+
+## Try it by hand
+
+```bash
+python3 skills/code-cad/scripts/cad.py new /tmp/demo
+```
+
+```bash
+python3 skills/code-cad/scripts/cad.py build /tmp/demo
+```
+
+The starter is a small case for a circuit board: base, lid, heat-set inserts, a window for a plug. Look at `/tmp/demo/out/view_assembled.png` and `view_print.png`, then break it on purpose:
+
+```bash
+python3 skills/code-cad/scripts/cad.py sweep /tmp/demo GAP=0.2,1.0,3.0
+```
+
+## What is in here
+
+```
+skills/code-cad/
+  SKILL.md              the method: rules, stages, commands (what the agent reads first)
+  references/           pages the agent reads when needed: printing rules with sources, the
+                        checks rule by rule, assembly, looking at pictures, FreeCAD pitfalls,
+                        calibration, the slicer, past mistakes, other processes, the API
+  scripts/cad.py        new, build, sweep, accept, review, coupons, update, doctor
+  scripts/cadkit/       the library: shapes, features, fasteners, process profiles, checks,
+                        assembly steps, strength sums, tolerance stacks, pictures, review
+                        document, slicer, bill of materials, test pieces
+  assets/template/      the starter project
+tests/test_checks.py    every rule with a shape that must fail it and one that must pass
+evals/                  small design briefs for trying the skill with a fresh agent
+docs/research/          what the rules are based on: every number with where it was read
+tools/make_api.py       writes references/cadkit-api.md from the docstrings
+```
+
+## Working on the skill
+
+```bash
+python3 skills/code-cad/scripts/cad.py build tests test_checks.py
+```
+
+runs the tests (about a minute with the slicer, a few seconds with `NO_SLICE=1`).
+
+```bash
+python3 tools/make_api.py
+```
+
+after changing the library, and
+
+```bash
+claude plugin validate .
+```
+
+before sharing.
+
+When a mistake gets past the build, the lasting fix is a check with a planted fault in the tests, and a line in `skills/code-cad/references/mistakes.md`. When a print teaches something, the number goes into a process profile with `measured()`.
+
+## Adding a process
+
+Laser cutting, sheet metal and milling are not built. `skills/code-cad/references/other-processes.md` says what carries over (most of it) and what each needs: a profile, checks with planted faults, features, test pieces.
+
+## Licence
+
+None chosen yet. Until the owner of this repository adds one, ask before reusing it.

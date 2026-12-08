@@ -1,0 +1,187 @@
+"""Ready-made features that are already drawn for printing.
+
+Each one encodes a rule from references/printing.md, so a model that uses
+them starts out printable: a post stands on a cone, a hole lying on its side
+is a teardrop, a screw well that opens downward has its one-layer skin.
+
+Functions return a solid to add, a cutter to take away, or both (named in
+the docstring). `p` is a process profile (cadkit.process). Shapes are drawn
+as assembled with z up; where a feature only prints one way up, it says so.
+"""
+
+import math
+
+from . import shapes as sh
+from . import fasteners as fa
+from .process import hole_d, layers
+
+
+# --- posts and bosses ---------------------------------------------------------
+def boss(x, y, z0, d, h, root=1.5):
+    """SOLID. A post with a 45 degree cone at its foot. A plain post meets the
+    floor in one layer line and breaks there; the cone spreads the joint and
+    prints without support. Prints standing up (foot down)."""
+    post = sh.cyl(x, y, z0, d / 2, h)
+    if root <= 0:
+        return post
+    return post.fuse(sh.cone(x, y, z0, d / 2 + root, d / 2, min(root, h)))
+
+
+def insert_boss(x, y, z0, h, ins, p, root=1.5):
+    """(SOLID, CUTTER). A boss for a heat-set insert melted in from the top:
+    wide enough for the maker's minimum wall, on a cone. ins: fasteners.insert()."""
+    d = hole_d(p, float(ins["hole"])) + 2 * float(ins["wall"])
+    return boss(x, y, z0, d, h, root), insert_hole(x, y, z0 + h, ins, p)
+
+
+def insert_hole(x, y, z_open, ins, p, down=True):
+    """CUTTER. The blind hole for a heat-set insert, straight and without a
+    chamfer, one mm deeper than the insert. z_open is the face the insert is
+    melted in from; down=True means the hole runs downward from it."""
+    r, depth = hole_d(p, float(ins["hole"])) / 2, float(ins["depth"])
+    z0 = z_open - depth if down else z_open
+    return sh.cyl(x, y, z0 - (0 if down else 0.01), r, depth + 0.01)
+
+
+# --- screw holes ----------------------------------------------------------------
+def screw_hole(x, y, z0, h, size, p):
+    """CUTTER. A clearance hole for a screw, upright."""
+    return sh.cyl(x, y, z0, hole_d(p, float(fa.screw(size)["clear"])) / 2, h)
+
+
+def counterbore_above(x, y, z_top, size, depth, through, p, slack=0.7):
+    """CUTTER. A well for a cap screw's head that opens UPWARD, with the
+    clearance hole below it. Prints as it is."""
+    s = fa.screw(size)
+    return sh.fuse_all([
+        sh.cyl(x, y, z_top - depth, (float(s["head_d"]) + slack) / 2, depth + 0.01),
+        sh.cyl(x, y, z_top - depth - through, hole_d(p, float(s["clear"])) / 2, through + 0.01)])
+
+
+def counterbore_below(x, y, z_bottom, size, depth, through, p, slack=0.7):
+    """CUTTER. A well for a screw's head that opens DOWNWARD (the screw goes
+    in from below). Its ceiling would be a ring hanging in the air, so one
+    layer of plastic is left across the screw hole: the ceiling is then a
+    plain bridge, and the screw pushes through the skin the first time."""
+    s = fa.screw(size)
+    skin = float(p["layer"])
+    return sh.fuse_all([
+        sh.cyl(x, y, z_bottom - 0.01, (float(s["head_d"]) + slack) / 2, depth + 0.01),
+        sh.cyl(x, y, z_bottom + depth + skin, hole_d(p, float(s["clear"])) / 2, through)])
+
+
+def nut_trap(x, y, z0, size, p, depth=None, fit="snug"):
+    """CUTTER. A hexagonal pocket that holds a nut against turning, opening
+    upward from z0 - depth to z0. Two of its flats face +y and -y."""
+    s = fa.screw(size)
+    af = float(s["nut_af"]) + 2 * float(p["clearance_" + fit])
+    depth = float(s["nut_h"]) + float(p["layer"]) if depth is None else depth
+    return sh.hexagon(x, y, z0 - depth, af, depth + 0.01)
+
+
+# --- holes lying on their side -----------------------------------------------
+def _teardrop_points(r, flat, n=28):
+    pts = [(r * math.cos(math.radians(a)), r * math.sin(math.radians(a)))
+           for a in [135 + i * 270.0 / n for i in range(n + 1)]]      # 135 round the bottom to 45
+    tip = r * math.sqrt(2.0)
+    if flat:
+        w = tip - r                     # half the flat roof at the height of the circle's top
+        pts += [(w, r), (-w, r)]
+    else:
+        pts.append((0.0, tip))
+    return pts
+
+
+def teardrop_y(x, y0, z, d, length, flat=None):
+    """CUTTER. A hole of diameter d along +y that prints without support: a
+    circle with a 45 degree roof. flat=True cuts the tip off at the height of
+    the circle (a short bridge, 0.41 d wide); the default does that from
+    d = 6 up. The tip points to +z: the part must be printed that way up."""
+    flat = d >= 6.0 if flat is None else flat
+    return sh.prism_y([(x + u, z + v) for u, v in _teardrop_points(d / 2, flat)], y0, length)
+
+
+def teardrop_x(x0, y, z, d, length, flat=None):
+    """CUTTER. As teardrop_y, along +x."""
+    flat = d >= 6.0 if flat is None else flat
+    return sh.prism_x([(y + u, z + v) for u, v in _teardrop_points(d / 2, flat)], x0, length)
+
+
+def arch_y(x, y0, z0, w, h, length):
+    """CUTTER. A window along +y with upright sides and a 45 degree pointed
+    roof: for a wide opening in an upright wall (a plain rectangle's top would
+    be a bridge as long as the window is wide). w wide, h high at the sides."""
+    return sh.prism_y([(x - w / 2, z0), (x + w / 2, z0), (x + w / 2, z0 + h),
+                       (x, z0 + h + w / 2), (x - w / 2, z0 + h)], y0, length)
+
+
+def _window_points(w, h, flat):
+    c = max(0.0, (w - flat) / 2)
+    return [(-w / 2, 0), (w / 2, 0), (w / 2, h), (w / 2 - c, h + c), (-w / 2 + c, h + c), (-w / 2, h)]
+
+
+def window_x(x0, y, z0, w, h, length, p, visible=True):
+    """CUTTER. An opening through an upright wall, along +x: a clear
+    rectangle w wide and h high (a plug, a display) with its top corners cut
+    at 45 degrees, so the flat top that must be bridged is only as long as
+    the profile allows (bridge_clean on a visible face, else bridge_max).
+    The opening is taller than h by the height of the cut corners."""
+    flat = min(w, float(p["bridge_clean" if visible else "bridge_max"]))
+    return sh.prism_x([(y + u, z0 + v) for u, v in _window_points(w, h, flat)], x0, length)
+
+
+def window_y(x, y0, z0, w, h, length, p, visible=True):
+    """CUTTER. As window_x, along +y."""
+    flat = min(w, float(p["bridge_clean" if visible else "bridge_max"]))
+    return sh.prism_y([(x + u, z0 + v) for u, v in _window_points(w, h, flat)], y0, length)
+
+
+# --- joints between two shells ---------------------------------------------
+def rim_tongue(cx, cy, z0, dx, dy, r, inset, p, h=1.4, n_lines=3):
+    """SOLID. A tongue standing on the rim of a rounded-rectangle shell
+    (outline dx by dy, corner radius r), set `inset` in from the outside.
+    Its top is narrowed so it finds the groove. Takes the side load between
+    two shells and lines them up; the screws then only clamp."""
+    t = n_lines * float(p["line"])
+    h = layers(p, h)
+    ox, oy, ro = dx - 2 * inset, dy - 2 * inset, max(r - inset, 0.5)
+    outer = sh.rbox(cx, cy, z0, ox, oy, h, ro)
+    inner = sh.rbox(cx, cy, z0 - 1, ox - 2 * t, oy - 2 * t, h + 2, max(ro - t, 0.3))
+    band = outer.cut(inner)
+    lead = min(t / 3, h / 2)
+    try:        # narrow the top: chamfer the two top rims
+        rims = [e for e in band.Edges if all(abs(v.Z - (z0 + h)) < 1e-6 for v in e.Vertexes)]
+        band = band.makeChamfer(lead, rims)
+    except Exception as exc:
+        print("  (tongue lead-in skipped: %s)" % exc)
+    return band
+
+
+def rim_groove(cx, cy, z0, dx, dy, r, inset, p, h=1.4, n_lines=3, fit="snug", extra=0.3):
+    """CUTTER. The groove for rim_tongue in the shell that sits on top, cut
+    upward from z0. Wider than the tongue by the fit's clearance each side and
+    deeper by `extra`, so the shells close on their rims, not on the tongue."""
+    t = n_lines * float(p["line"])
+    c = float(p["clearance_" + fit])
+    h = layers(p, h + extra)
+    ox, oy, ro = dx - 2 * inset + 2 * c, dy - 2 * inset + 2 * c, max(r - inset + c, 0.5)
+    outer = sh.rbox(cx, cy, z0 - 0.01, ox, oy, h + 0.01, ro)
+    inner = sh.rbox(cx, cy, z0 - 1, ox - 2 * t - 4 * c, oy - 2 * t - 4 * c, h + 2,
+                    max(ro - t - 2 * c, 0.3))
+    return outer.cut(inner)
+
+
+# --- wires --------------------------------------------------------------------
+def tie_bridge(x, y, z0, p, w=6.0, h=2.2, along="x", foot=2.4, t=1.2):
+    """SOLID. A small bridge on a floor to pass a cable tie under: two feet
+    and a flat top, the opening w wide and h high. The top is a printed
+    bridge w long. along: the direction the tie runs under it ('x' or 'y')."""
+    h = layers(p, h)
+    t = layers(p, t)
+    span, depth = w + 2 * foot, 4.0
+    parts = [sh.cbox(-(w + foot) / 2, 0, 0, foot, depth, h), sh.cbox((w + foot) / 2, 0, 0, foot, depth, h),
+             sh.cbox(0, 0, h, span, depth, t)]
+    s = sh.fuse_all(parts)
+    if along == "x":                    # the tie runs along x: the bridge spans y
+        s = sh.rotated(s, "z", 90)
+    return sh.moved(s, x, y, z0)

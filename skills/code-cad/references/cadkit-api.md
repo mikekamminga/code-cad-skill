@@ -1,0 +1,291 @@
+# cadkit: every function
+
+Read when: before writing or changing shapes, checks or the build script.
+
+Written by `tools/make_api.py` from the docstrings; do not edit by hand. Lengths are mm, angles degrees. Shapes are FreeCAD `Part` shapes drawn as assembled, z up.
+
+## shapes
+
+`from cadkit import shapes as sh`
+
+Solid shapes and moves, on FreeCAD's Part module.
+
+Tables: `EPS`, `BED_FACES`
+
+- `box(x0, y0, z0, dx, dy, dz)` Box from its lowest corner.
+- `cbox(cx, cy, z0, dx, dy, dz)` Box centred on (cx, cy), standing on z0.
+- `cyl(x, y, z0, r, h)` Upright cylinder standing on z0.
+- `cyl_x(x0, y, z, r, length)` Cylinder along +x, starting at x0.
+- `cyl_y(x, y0, z, r, length)` Cylinder along +y, starting at y0.
+- `cone(x, y, z0, r0, r1, h)` Upright cone or frustum: radius r0 at z0, r1 at z0 + h.
+- `hexagon(x, y, z0, across_flats, h)` Upright hexagonal prism (a nut, a nut trap). Two flats face +y and -y.
+- `rbox(cx, cy, z0, dx, dy, dz, r, chamfer=0.0, bottom_fillet=0.0, chamfer_top=True, chamfer_bottom=True)` Box with rounded upright edges.
+- `prism(points_xy, z0, h)` Upright prism on a closed polygon given in (x, y).
+- `prism_x(points_yz, x0, dx)` Prism along +x on a closed polygon given in (y, z).
+- `prism_y(points_xz, y0, dy)` Prism along +y on a closed polygon given in (x, z).
+- `revolve(points_rz, x=0.0, y=0.0)` Solid of revolution about an upright axis through (x, y), from a closed polygon given in (radius, z).
+- `fin(points_rz, thickness, angle_deg)` A flat plate standing on edge: polygon in (radius, z), `thickness` wide, turned about the z axis by angle_deg.
+- `tube(points, r)` A round rod along a path of straight pieces: a wire, a cable, the room a tool needs. points: (x, y, z) tuples.
+- `path_length(points)` Length of a line through the points.
+- `on_circle(r, angle_deg)` (x, y) of the point at angle_deg on a circle of radius r.
+- `ring(r_out, r_in, z0, h, x=0.0, y=0.0)` A flat ring (a tube with a rectangular wall), standing on z0.
+- `arc_band(r_mid, width, a0, a1, z0, h)` Part of a flat ring about the z axis between the angles a0 < a1 (degrees, less than 180 apart).
+- `arc_slot(r_mid, width, a0, a1, z0, h)` arc_band with round ends.
+- class `ShapeError` A boolean did not do what the model meant.
+- `fuse_all(shapes, one_piece=False, what='')` One solid from many. Seams between them are removed. With one_piece, a result in several pieces is an error: something was meant to be joined on and is floating beside the body.
+- `cut_all(shape, cutters, must_cut=False, what='')` Cut every cutter out of the shape. With must_cut, a cut that removes nothing is an error: the cutter is in the wrong place (a hole that misses its wall is the commonest silent mistake in code CAD).
+- `joined(body, feature, what='')` Add a feature to a body and make sure it is really attached.
+- `holed(body, cutter, what='')` Cut one opening and make sure it really removed something.
+- `moved(shape, dx=0.0, dy=0.0, dz=0.0)` A copy of the shape, moved.
+- `rotated(shape, axis, angle_deg, about=(0, 0, 0))` axis: 'x', 'y', 'z' or a vector.
+- `mirrored(shape, plane='x')` Mirror in the plane x = 0 ('x'), y = 0 ('y') or z = 0 ('z').
+- `on_bed(shape, bed_face=None, centre=True)` The part the way it lies on the print bed: the face that points in the direction `bed_face` in the assembly ('-z', '+z', '-x', '+x', '-y', '+y') is turned down and set on z = 0. With centre, x and y are centred too.
+- `tight_box(shape)` Bounding box that follows the shape. The plain BoundBox can be several mm too large around cones, fillets and turned parts.
+- `size(shape)` (x, y, z) of the tight box round the shape.
+
+## features
+
+`from cadkit import features as ft`
+
+Ready-made features that are already drawn for printing.
+
+- `boss(x, y, z0, d, h, root=1.5)` SOLID. A post with a 45 degree cone at its foot. A plain post meets the floor in one layer line and breaks there; the cone spreads the joint and prints without support. Prints standing up (foot down).
+- `insert_boss(x, y, z0, h, ins, p, root=1.5)` (SOLID, CUTTER). A boss for a heat-set insert melted in from the top: wide enough for the maker's minimum wall, on a cone. ins: fasteners.insert().
+- `insert_hole(x, y, z_open, ins, p, down=True)` CUTTER. The blind hole for a heat-set insert, straight and without a chamfer, one mm deeper than the insert. z_open is the face the insert is melted in from; down=True means the hole runs downward from it.
+- `screw_hole(x, y, z0, h, size, p)` CUTTER. A clearance hole for a screw, upright.
+- `counterbore_above(x, y, z_top, size, depth, through, p, slack=0.7)` CUTTER. A well for a cap screw's head that opens UPWARD, with the clearance hole below it. Prints as it is.
+- `counterbore_below(x, y, z_bottom, size, depth, through, p, slack=0.7)` CUTTER. A well for a screw's head that opens DOWNWARD (the screw goes in from below). Its ceiling would be a ring hanging in the air, so one layer of plastic is left across the screw hole: the ceiling is then a plain bridge, and the screw pushes through the skin the first time.
+- `nut_trap(x, y, z0, size, p, depth=None, fit='snug')` CUTTER. A hexagonal pocket that holds a nut against turning, opening upward from z0 - depth to z0. Two of its flats face +y and -y.
+- `teardrop_y(x, y0, z, d, length, flat=None)` CUTTER. A hole of diameter d along +y that prints without support: a circle with a 45 degree roof. flat=True cuts the tip off at the height of the circle (a short bridge, 0.41 d wide); the default does that from d = 6 up. The tip points to +z: the part must be printed that way up.
+- `teardrop_x(x0, y, z, d, length, flat=None)` CUTTER. As teardrop_y, along +x.
+- `arch_y(x, y0, z0, w, h, length)` CUTTER. A window along +y with upright sides and a 45 degree pointed roof: for a wide opening in an upright wall (a plain rectangle's top would be a bridge as long as the window is wide). w wide, h high at the sides.
+- `window_x(x0, y, z0, w, h, length, p, visible=True)` CUTTER. An opening through an upright wall, along +x: a clear rectangle w wide and h high (a plug, a display) with its top corners cut at 45 degrees, so the flat top that must be bridged is only as long as the profile allows (bridge_clean on a visible face, else bridge_max). The opening is taller than h by the height of the cut corners.
+- `window_y(x, y0, z0, w, h, length, p, visible=True)` CUTTER. As window_x, along +y.
+- `rim_tongue(cx, cy, z0, dx, dy, r, inset, p, h=1.4, n_lines=3)` SOLID. A tongue standing on the rim of a rounded-rectangle shell (outline dx by dy, corner radius r), set `inset` in from the outside. Its top is narrowed so it finds the groove. Takes the side load between two shells and lines them up; the screws then only clamp.
+- `rim_groove(cx, cy, z0, dx, dy, r, inset, p, h=1.4, n_lines=3, fit='snug', extra=0.3)` CUTTER. The groove for rim_tongue in the shell that sits on top, cut upward from z0. Wider than the tongue by the fit's clearance each side and deeper by `extra`, so the shells close on their rims, not on the tongue.
+- `tie_bridge(x, y, z0, p, w=6.0, h=2.2, along='x', foot=2.4, t=1.2)` SOLID. A small bridge on a floor to pass a cable tie under: two feet and a flat top, the opening w wide and h high. The top is a printed bridge w long. along: the direction the tie runs under it ('x' or 'y').
+
+## fasteners
+
+`from cadkit import fasteners as fa`
+
+Screws, nuts and heat-set inserts as data.
+
+Tables: `SCREWS`, `INSERTS`
+
+- `screw(size)` The sizes of a metric cap screw: d, clear (hole it passes), head_d, head_h, key, nut_af, nut_h, pitch.
+- `insert(size, brand='generic', length=None)` An insert's numbers, with `length` and `depth` (the blind hole: length + 1) filled in.
+
+## process
+
+`from cadkit import process`
+
+How a part is made: the numbers a design is held to.
+
+Tables: `CALIBRATE`, `FDM_04`, `PROCESSES`, `MATERIALS`, `PRINTERS`
+
+- `guide(value, note='')` From published design guides: good to design with, not yet measured on this printer.
+- `get(name='fdm_04')` A process profile by name.
+- `tuned(name='fdm_04', **changes)` A copy of a profile with numbers measured on your own printer.
+- `uncalibrated(p)` The fit-deciding numbers of a profile that nobody has measured yet.
+- `clearance(p, fit)` Gap per side for a fit: 'snug', 'slide', 'loose' or 'in_place'.
+- `lines(p, n)` The width of n printed lines side by side.
+- `layers(p, height, up=True)` A height moved to a whole number of layers (up, or to the nearest).
+- `hole_d(p, nominal_d)` The diameter to draw for an upright round hole that must end up nominal_d: the profile's hole compensation is added.
+
+## params
+
+`from cadkit import params`
+
+Numbers that know where they came from, and choosing between profiles.
+
+Tables: `SOURCES`, `TRUSTED`
+
+- class `Dim` A float with a source and an optional note.
+- `measured(value, note='')` Measured on the real part (say with what, and when, in the note).
+- `datasheet(value, note='')` From the maker's drawing or datasheet (name it in the note).
+- `standard(value, note='')` Fixed by a standard.
+- `listing(value, note='')` From a shop listing or its picture. Often rounded or wrong.
+- `assumed(value, note='')` From memory or a guess. Measure before printing what depends on it.
+- `source_of(value)` Where a number comes from ('measured', ..., or 'unlabelled').
+- `unverified(tree, path='')` Every number in a nested dict of profiles that is not trusted. Returns [(path, value, source, note)]. Plain floats and ints count as 'unlabelled': they should get a source.
+- `choose(tables, defaults, env=None)` Pick one profile per kind of part.
+- `overrides(defaults, env=None, var='SET')` Design numbers changed from the command line: SET="WALL=2.4,ARM_L=60" freecadcmd build.py Only names that exist in `defaults` are accepted, so a typing error stops the build. Returns {name: value}.
+- `variant_name(keys, defaults, over)` A folder name for a build that differs from the default, '' for the default. A variant never overwrites the default design's files.
+
+## assembly
+
+`from cadkit import assembly`
+
+The assembly order, written once and used three times.
+
+Tables: `DEFAULT_TRAVEL`
+
+- class `Step(title, add, along='-z', travel=DEFAULT_TRAVEL, tools=(), text='', why='', hold='')` One step of the assembly.
+- `driver(name, at, from_dir, d=6.0, length=60.0, ignore=())` A tool entry for Step(tools=[...]).
+- `steps_markdown(steps)` The steps as a numbered list for a docs page.
+
+## checks
+
+`from cadkit import checks`
+
+Measuring a design: does it fit together, and can it be printed?
+
+Tables: `TINY`, `DIRECTIONS`
+
+- `base_name(name)` 'screw_tray_3' -> 'screw_tray': the part a numbered copy belongs to.
+- `boxes_apart(a, b, gap=0.0)` True if the bounding boxes are further apart than gap: a cheap test before an exact one.
+- `overlap(a, b)` Volume two solids share, mm3.
+- `gap(a, b)` Smallest distance between two shapes, mm (0 if they touch or overlap).
+- `wall_around(part, x, y, z, r, most=8.0)` Thinnest plastic around an upright hole of radius r at (x, y), at height z: the widest ring around the hole that is plastic all the way round, found by halving. Returns at most `most`.
+- `mass(shape, density, fill=1.0, shell=0.0)` Grams. density in g/cm3. With fill < 1, `shell` is the solid skin's thickness in mm and the rest is filled to `fill` (a rough estimate; the slicer's number is the real one).
+- `tip_angle(cog, feet_xy)` How far (degrees) a thing standing on `feet_xy` can lean before it falls over, in its weakest direction. cog: (x, y, z) above the floor. feet_xy: the corners it stands on, in order round the outline.
+- `mesh_tris(shape, lin=0.1, ang=0.35)` The shape as an array of triangles, shape (n, 3, 3).
+- `thickness(shape, samples=1500, most=8.0, lin=0.08)` Wall thickness where two faces lie back to back, found with rays.
+- `straight_through(shape, u0, u1, v0, v1, du=0.2, dv=0.1, along='z', beyond=None)` How many straight rays cross a window without touching `shape`: is a lens's view, an air path or a light path really open?
+- `print_report(shape, overhang_deg=45.0, lying_hole_d=12.0)` How a part prints as it lies (z = 0 on the bed), from its faces.
+- `direction(d)` A unit vector from '+x' ... '-z' or from an (x, y, z).
+- `insertion_hits(shape, along, travel, placed, start=0.4)` Can a part reach its place? It is drawn back against its direction of travel and brought in again; on the way it must touch nothing that is already there.
+- `tool_hits(point, towards, tool_d, length, solids)` Room for a tool: a rod of diameter tool_d from `point` (the screw head, the button, the plug) out in the direction `towards` (where the hand or the driver comes from). Returns [(name, mm3)] of what it hits.
+- `lint_solids(rep, parts, pieces=None)` G001 valid solid, G002 one piece. pieces: {name: n} for a part that is meant to be more than one solid.
+- `lint_overlaps(rep, shapes, intended=())` A201: no two things share space, except pairs that are meant to (a soft part squeezed, a screw in its thread). intended: pairs of base names, e.g. {("foot", "base_tray")}.
+- `lint_printing(rep, name, shape, process, bed_face=None, bed=None, level='error')` P101 overhang, P102 floating ceiling, P103 bridge, P104 bed contact, P107 ceiling with a hole through it, P120 bed size. Returns the print_report dict.
+- `lint_thickness(rep, name, shape, process, level='warn')` P105 thin wall, P106 thin skin, measured with rays (see thickness).
+- `lint_multiples(rep, items, process)` P110 widths in whole lines, P111 heights in whole layers. items: [(part, what, value, "line" | "layer")].
+- `lint_inserts(rep, name, shape, holes, min_wall)` S301: plastic around every heat-set insert or screw hole. holes: [(x, y, z, hole_d)] as assembled, z a height inside the hole.
+- `lint_unverified(rep, profiles, level='warn', show=12)` M401: sizes of bought parts that nobody has measured yet.
+- `lint_assembly(rep, steps, shapes, intended=())` A210 every part can reach its place, A211 every tool has room.
+
+## strength
+
+`from cadkit import strength`
+
+Quick strength sums for printed arms, clips and posts.
+
+- `allowed_stress(material, along=True, safety=3.0)` MPa a part may see. safety 3 covers print quality, notches and time under load; use more for something that hurts when it breaks.
+- `beam_stress(force_n, length, width, thickness)` Largest bending stress (MPa) in a flat arm held at one end with the load at the other. thickness is the size in the direction of the load.
+- `beam_deflection(force_n, length, width, thickness, material)` How far the end of that arm moves, mm.
+- `snap_strain(deflection, length, thickness, tapered=False)` Strain at the root of a snap arm bent by `deflection` at its tip (a fraction: 0.02 is 2 %). tapered: thickness falls to half at the tip, which lets the arm bend 60 % further for the same strain.
+- `allowed_strain(material, along=True, repeated=True)` Strain a flexing arm may see. Halved across the layers; 60 % of the one-time value for a clip that is used again and again.
+- `lint_beam(rep, part, what, force_n, length, width, thickness, material, along=True, safety=3.0)` S310: bending stress in an arm against the material's design value.
+- `lint_snap(rep, part, what, deflection, length, thickness, material, along=True, tapered=False, repeated=True)` S311: strain in a snap arm against what the material takes.
+
+## stack
+
+`from cadkit import stack`
+
+Tolerance stack: will it still fit when every size is a little off?
+
+- class `Stack(what)` A chain of sizes that leaves a gap: add what opens it as plus, what closes it as minus, each with its tolerance.
+  - `.add(name, value, tol, bias=0.0)` value: signed size in mm. tol: plus or minus. bias: a constant error of this size, signed in the same sense as value.
+  - `.nominal()` The gap with every size as drawn.
+  - `.worst()` (largest, smallest) gap with every tolerance against you.
+  - `.rss()` (largest, smallest) gap by root sum of squares; only after constant offsets are taken out.
+- `lint_stack(rep, part, stack, least=0.0, statistical=False)` A220: the gap of a stack stays at least `least` when sizes are off.
+
+## report
+
+`from cadkit import report`
+
+The build's findings: printed for people, written as JSON for tools.
+
+- class `Report(title='')` The findings of one build, printed as they come and summed up in one RESULT line.
+  - `.section(title)` A heading in the output; later findings belong to it.
+  - `.check(rule, part, what, value, ok, unit='mm', limit='', where='', level='error', fix='')` One finding. `ok` False makes it an error (or a warning with level="warn"). `fix` is one line on what to change. Returns ok.
+  - `.info(part, what, value='', unit='mm', rule='INFO')` A line that only tells (a size, a count); never fails.
+  - `.warn(rule, part, what, value='', unit='', where='', fix='')` A finding that does not fail the build but must be fixed or explained.
+  - `.not_checked(rule, part, what, why)` Something this build did not look at: no tool, no data, or no check exists for it. Counted in the RESULT line.
+  - `.assume(text)` An assumption the design rests on, for the list at the end.
+  - `.errors()` The failed findings.
+  - `.warnings()` The warnings.
+  - `.skipped()` What was not checked.
+  - `.assumptions()` The assumptions, as text.
+  - `.ok()` True if nothing failed.
+  - `.worst(rule, default=None, smallest=False)` The largest (or smallest) value reported under a rule.
+  - `.finish(summary, out_dir=None, name='report.json')` Print the one RESULT line, write the JSON, return an exit code (0 ok, 1 errors). The RESULT line is what a person or an agent reads first; it must never say ok when a check failed.
+
+## baseline
+
+`from cadkit import baseline`
+
+What changed since the build you last accepted.
+
+- `measure(shapes)` {name: volume, size, faces, centre} for each shape.
+- `lint_baseline(rep, shapes, path, accept=None)` B601: a part differs from the accepted build (a warning: say that you meant it by accepting). B602: a part appeared or went.
+
+## render
+
+`from cadkit import render`
+
+Pictures without a window (matplotlib inside freecadcmd), and files.
+
+Tables: `GREY`, `PROBLEM`, `BRIDGE`, `BED`
+
+- `triangles(shape, max_edge=6.0, lin=0.2)` Triangles of a shape, none with an edge longer than max_edge (long triangles are drawn in the wrong order by matplotlib).
+- `picture(panels, path, cols=2, size=(6.4, 5.6), dpi=110)` Write one PNG with a panel per view.
+- `coloured(shapes, colours, skip=())` [(shape, colour)] from {name: shape}; a colour is found by the longest key of `colours` the name starts with.
+- `cut_open(shapes, axis='x', at=0.0, keep='-')` {name: shape} with one half cut away, for a look inside. keep='-' keeps the side below `at` on that axis.
+- `exploded(shapes, steps, gap=30.0)` {name: shape} with every assembly step's parts drawn back against the direction they go on in; later steps further out. Made from the same Step list as the checks.
+- `print_item(shape_on_bed, overhang_deg=45.0, colour=GREY)` A part as it lies on the bed with its printing problems painted on: red needs support, amber is a flat ceiling (a bridge), blue lies on the bed. Returns an item for picture().
+- `standard_views(shapes, colours, path, title='', steps=None, cut_axis='x')` The pictures every build makes: front and rear, cut open, exploded.
+- `print_views(parts, print_table, process, path, cols=4)` One panel per printed part as it lies on the bed, seen from below at an angle so the faces that matter show. Red: needs support. Amber: bridge. Blue: on the bed.
+- `export_part(shape, out_dir, name, bed_face=None, lin=0.05)` STEP as assembled (for other CAD), STL as it lies on the bed (for the slicer: it opens the right way up). Returns the STL path.
+- `save_fcstd(shapes, path, doc_name='model')` A plain FreeCAD document with every shape, saved and closed.
+
+## review
+
+`from cadkit import review`
+
+A FreeCAD document for a person to look at: assembled, exploded, cut open, one view per assembly step, and every part as it lies on the print bed.
+
+Tables: `NEW`, `NEW_FASTENER`, `EARLIER`, `FASTENERS`
+
+- class `Board(doc)` Adds shapes to a document in groups, with colour where there is a window.
+  - `.group(label, parent=None)` A folder in the document tree.
+  - `.add(group, label, shape, colour, at=(0, 0, 0), see_through=0)` One shape into a group, with its colour and place.
+  - `.label(group, lines, at)` A text label in the 3D view.
+- `build(doc_name, shapes, colours, steps, print_table, out_dir, printed=None, bed=None, extra=(), cut_axis='x', step_lift=30.0)` Build and save the review document. Returns its path.
+
+## slicer
+
+`from cadkit import slicer`
+
+The slicer as a second opinion.
+
+Tables: `APPS`, `SUPPORT_FEATURES`, `RISK_FEATURES`
+
+- `find_app(path=None)` Path of the slicer binary: the argument, $SLICER, or a known install place.
+- `available(path=None)` True if a slicer was found.
+- `profile_dir(app)` Where the slicer keeps its own (system) profiles.
+- `list_profiles(kind, contains='', app=None)` Names of system profiles. kind: machine, process or filament.
+- `flatten(kind, name, app=None, _root=None)` A system profile with everything it inherits written out. The command line wants such 'full' profiles; the files in the app are layered.
+- `slice_stl(stl, out_dir, machine, process, filament, filaments=1, app=None, timeout=300, extra=(), support=True, bed_type='Textured PEI Plate', bridge_max=10.0)` Slice one STL (already lying the way it prints) and report.
+- `lint_slice(rep, name, result, minutes_max=None)` X501 slices, X502 the slicer adds no support, X503 slicer warnings, and the time and weight as numbers. `result` is what slice_stl returned.
+
+## bom
+
+`from cadkit import bom`
+
+The list of what to buy and what to print, collected while the model is built.
+
+- class `Bom()` The list of what to buy and what to print.
+  - `.buy(what, count=1, kind='part', note='')` A bought item.
+  - `.print_(name, count, material, grams=None, bed_face='-z', minutes=None)` A printed part.
+  - `.markdown()` The list as markdown tables.
+  - `.write(out_dir)` bom.md and bom.json into out_dir.
+
+## coupons
+
+`from cadkit import coupons`
+
+Small test prints: they turn the process profile from a guess into fact.
+
+Tables: `CLEARANCES`, `BRIDGES`, `OVERHANGS`, `HOLES`, `PINS`, `SHEET`
+
+- `piece(shape, x0, y0, z0, dx, dy, dz)` A box-shaped cut-out of a part, for printing one feature by itself.
+- `fit_comb(p, key_t=3.0, slot_l=12.0, plate_t=5.0)` Plate with slots key_t + 2 x clearance wide, clearance rising from the end with the cut corner. Returns (comb, key).
+- `hole_plate(p, plate_t=4.0)` Plate with upright round holes and upright pins of nominal sizes.
+- `bridge_wall(p, t=3.0, window_h=5.0)` An upright wall with windows of rising width: each window's top is a bridge.
+- `overhang_fan(p, t=2.0, w=10.0, h=14.0)` Fins leaning further and further from upright, on a common foot.
+- `insert_bar(p, ins, h=None)` A bar of bosses with insert holes from 0.2 under to 0.2 over the drawn size, smallest at the cut corner. ins: fasteners.insert().
+- `calibration_set(p, ins=None)` {name: (shape, bed_face)}. All lie as drawn (bed_face None).

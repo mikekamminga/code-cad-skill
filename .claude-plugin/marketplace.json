@@ -1,0 +1,16 @@
+{
+  "name": "code-cad-skill",
+  "owner": {
+    "name": "code-cad-skill maintainers"
+  },
+  "plugins": [
+    {
+      "name": "code-cad",
+      "source": "./",
+      "description": "Design physical parts as code (FreeCAD Python) and check them like a linter before printing."
+    }
+  ],
+  "metadata": {
+    "description": "Skills for designing physical parts as code and checking them before they are made."
+  }
+}
