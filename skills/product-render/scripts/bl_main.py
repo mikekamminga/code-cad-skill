@@ -365,6 +365,13 @@ def backdrop_for(shot):
     return shot.get("backdrop") or JOB.get("backdrop") or way.get("backdrop") or SC.get("backdrop")
 
 
+def soft_focus(span, dist, focal):
+    """An f-number that keeps about the middle of the subject sharp and lets what is behind it go soft:
+    small things close up need a small opening, or everything but one line is blur."""
+    n = 0.6 * span * 1000.0 * focal ** 2 / (2 * 0.03 * (dist * 1000.0) ** 2)
+    return max(5.6, min(22.0, n))
+
+
 def set_for(shot):
     """The place a shot stands in: its own `set`, else the command's --set, else the project's SET. "" or "studio": none."""
     name = shot.get("set", JOB.get("set") or SC.get("set"))
@@ -382,8 +389,11 @@ def set_shot(studio, product, shot, size, reach):
         b = shot["box"]
         pts = [Vector((x, y, z)) * MM for x in (b[0], b[3]) for y in (b[1], b[4]) for z in (b[2], b[5])]
     target, dist = studio.frame(pts, shot.get("az", -38), shot.get("el", 24), focal, size, shot.get("margin", 1.1),
-                                fstop=shot.get("fstop", 13 if place else None), shift=shot.get("shift", (0, 0)))
+                                fstop=shot.get("fstop"), shift=shot.get("shift", (0, 0)))
     span = max((p - target).length for p in pts)
+    if place and "fstop" not in shot:
+        studio.frame(pts, shot.get("az", -38), shot.get("el", 24), focal, size, target=target, dist=dist,
+                     fstop=soft_focus(span, dist, focal), shift=shot.get("shift", (0, 0)))
     mood = shot.get("mood", ("evening" if dark else "window") if place else "soft")
     studio.light(target, shot.get("az", -38), max(span, reach * 0.35), dark, mood, shot.get("light_turn", 0.0))
     product.pixel((36.0 / focal) / size[0])
@@ -430,7 +440,10 @@ def film(studio, product, reach):
     """
     s = bpy.context.scene
     name = JOB.get("film") or "film"
-    spec = (SC.get("films") or {}).get(name) or dict(cuts=SC.get("film") or [dict(seconds=6, shot="hero", orbit=360)])
+    named = SC.get("films") or {}
+    if name != "film" and name not in named:
+        raise SystemExit("no film called %r in FILMS; there are: %s" % (name, ", ".join(named) or "none"))
+    spec = named.get(name) or dict(cuts=SC.get("film") or [dict(seconds=6, shot="hero", orbit=360)])
     cuts = spec["cuts"]
     fps = JOB.get("fps") or spec.get("fps", 30)
     size = JOB.get("size", [1280, 720])
@@ -464,7 +477,7 @@ def film(studio, product, reach):
         target, dist = studio.frame(pts, shot.get("az", -38), shot.get("el", 24), focal, size, shot.get("margin", 1.1))
         span = max((p - target).length for p in pts)
         return dict(az=shot.get("az", -38), el=shot.get("el", 24), focal=focal, target=target.copy(), dist=dist,
-                    fstop=shot.get("fstop", 13 if place else None), span=max(span, reach * 0.35), mood=shot.get("mood", plain),
+                    fstop=shot.get("fstop", soft_focus(span, dist, focal) if place else None), span=max(span, reach * 0.35), mood=shot.get("mood", plain),
                     hide=tuple(shot.get("hide", ())), turn=shot.get("light_turn", 0.0))
 
     def as_shot(x):
@@ -592,4 +605,9 @@ def main():
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "studio.blend"))
 
 
-main()
+try:
+    main()
+except SystemExit as stop:                       # a mistake in presentation.py or on the command line: say it plainly
+    if stop.code not in (None, 0):
+        print("FAILED:", stop.code)
+    raise

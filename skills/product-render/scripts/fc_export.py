@@ -63,7 +63,7 @@ def main():
                 away[name] = [-c for c in unit(d)]
     explode = get("EXPLODE", {})                # part -> (dx, dy, dz) mm, overrides the default; or f(L)
     explode = explode(L) if callable(explode) else explode
-    gap = float(get("EXPLODE_GAP", 45.0))
+    gap = get("EXPLODE_GAP", None)               # mm between one assembly step and the next; default from the size
 
     parts = []
     for name, shape in shapes.items():
@@ -91,13 +91,21 @@ def main():
         if b in explode or name in explode:
             row["explode"] = list(explode.get(name, explode.get(b)))
         else:
-            a = away.get(name, [0, 0, 1])
-            row["explode"] = [c * gap * (1 + 0.0 * row["step"]) for c in a]
+            row["explode"] = None
+            row["away"] = away.get(name, [0, 0, 1])
         parts.append(row)
 
     used = sorted({p["step"] for p in parts})               # steps that put nothing in the picture drop out
     for p in parts:
         p["step"] = used.index(p["step"])
+    if gap is None:
+        lo = [min(p["box"][i] for p in parts) for i in range(3)]
+        hi = [max(p["box"][i + 3] for p in parts) for i in range(3)]
+        gap = 0.3 * max(h - l for h, l in zip(hi, lo))
+    for p in parts:                                         # what goes on later moves further: the first step stays put
+        a = p.pop("away", None)
+        if p["explode"] is None:
+            p["explode"] = [c * float(gap) * p["step"] for c in a]
     steps = [steps[i] for i in used]
     bb = None
     for n, s in P.items():

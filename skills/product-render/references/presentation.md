@@ -11,10 +11,11 @@ A plain Python file beside `model.py`. All of it is optional; without it you get
 | `SKIP` | Names left out of every picture (default `["counter"]`) |
 | `PRINT_UP(L)` | `{part: (x, y, z)}`: the print direction, as assembled, of parts drawn tilted. Others follow `PRINT[part]["bed_face"]` |
 | `STAND_INS(L)` | `{name: shape}`: better-looking stand-ins. `knife_1`, `knife_2` replace the model's `knife` and go on in its step |
-| `EXPLODE` or `EXPLODE(L)` | `{part: (dx, dy, dz)}` in mm. Without it each part moves back out along its assembly step's direction by `EXPLODE_GAP` |
+| `EXPLODE` or `EXPLODE(L)` | `{part: (dx, dy, dz)}` in mm. Without it each part moves back out the way it went on, one `EXPLODE_GAP` (default 0.3 of the largest size) further for every assembly step, so the first step stays put |
 | `LAYER`, `LINE` | Layer height and line width in mm (0.2, 0.42) |
+| `SET`, `PROPS`, `FINISH` | A place to stand it in, things beside it, what the camera adds: see "A place to stand" |
 | `SHOTS` | The stills, see below |
-| `FILM` | The cuts of the film, see below |
+| `FILM`, `FILMS` | The walk-through film; named films such as a promo: see "Film" |
 | `MOTION(L)` | `{name: dict(...)}`: how the thing moves in use, see below |
 
 ## Shots
@@ -30,12 +31,12 @@ dict(name="clamp", az=-72, el=10, focal=105, parts=["knob", "pad"], margin=2.0, 
 | `focal` | Lens in mm on a 36 mm sensor. 85 to 105 for product shots, 50 to 60 for a view as the user sees it |
 | `parts` | Frame these parts only (a close-up). Or `box=[x0, y0, z0, x1, y1, z1]` in mm |
 | `margin` | 1.1 fills the frame; 2 leaves the subject half the frame |
-| `fstop` | Depth of field. Leave out for everything sharp; 16 to 22 for close-ups |
+| `fstop` | Depth of field. Leave out for everything sharp (in a set: chosen from the subject's size so its middle is sharp and the wall soft); 16 to 22 for close-ups in the studio, 5.6 to 11 in a set |
 | `explode` | 0 to 1 |
 | `hide` | Parts left out of this shot |
-| `mood` | `soft` (default) or `hard`: a small key light that rakes across layer lines |
+| `mood` | `soft` (default) or `hard`: a small key light that rakes across layer lines; `drama`: low key, for a dark backdrop. In a set the default is `window` (daylight from the side) or, in a dark set, `evening` (one warm lamp) |
 | `light_turn` | Degrees to turn the lights round the subject when it sits in its own shadow |
-| `colourway`, `backdrop`, `size`, `samples`, `true_layers` | Per-shot overrides |
+| `colourway`, `backdrop`, `set`, `props`, `finish`, `size`, `samples`, `true_layers` | Per-shot overrides. `set="studio"` keeps a shot on the paper sweep when the project has a `SET` |
 | `labels`, `title` | `labels=[dict(part="knob", text="Clamp knob", note="one line more")]`; `at=(x, y, z)` in place of `part` for an exact point; `side="left"` to force a side |
 
 ## A place to stand: sets, props, camera finish
@@ -57,7 +58,7 @@ FINISH = "soft"        # what the camera adds: clean (nothing), soft, film (more
 | `walnut` | dark walnut staves | charcoal plaster | one warm lamp, evening |
 | `slate` | honed black stone | near-black plaster | one warm lamp, evening |
 
-Everything is made from nothing in `bl_set.py`: no texture files to find. A shot or a film may name its own `set`, `props=False`, `finish`. In a set a shot without `fstop` gets f/13; a whole-product shot wants f/8 to f/11 and a low camera (`el` 12 to 16) so the wall shows; a close-up wants f/5.6. Put props where they do not touch the product from any shot you use: look at the plan of the part boxes in `scene.json`. The picture as rendered is kept in `raw/`; the finish is put on a copy.
+Everything is made from nothing in `bl_set.py`: no texture files to find. A shot or a film may name its own `set`, `props=False`, `finish`. In a set a shot without `fstop` gets one worked out from its size. A whole-product shot wants a low camera (`el` 12 to 16) so the wall shows, and f/8 to f/11; a close-up wants f/5.6. Put props where they do not touch the product from any shot you use: look at the plan of the part boxes in `scene.json`. The picture as rendered is kept in `raw/`; the finish is put on a copy.
 
 ## Film
 
@@ -99,7 +100,7 @@ FILMS = {"promo": dict(backdrop="night", floor="gloss", fps=24, cuts=[
 | `caption`, `sub`, `title`, `caption_side` | Words on the picture. `\n` breaks a line; `title=True` is large and centred; side `top`, `bottom` or `middle` |
 | `fade_in`, `fade_out` | Seconds from or to black |
 
-Captions are drawn after rendering, on copies of the frames (`frames_NAME/titled`), so changing words costs seconds: run the film again with `--resume`.
+Captions are drawn after rendering, on copies of the frames (`frames_NAME/titled`), so changing words costs seconds: run the film again with `--resume`. Each caption is dark or white by what lies under it. Wide films put captions bottom left and titles top centre; vertical films put both top centre. Frame the last cut loose (`margin` 1.5 or more) so the title has room.
 
 Writing a film that sells: open close, on a detail, in low light; one idea per cut, said in at most five words; show the thing working in the middle; put the whole product and its name last. Fifteen to twenty seconds is enough. Keep every move slow and in one direction.
 

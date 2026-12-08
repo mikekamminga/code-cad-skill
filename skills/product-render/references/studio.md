@@ -22,6 +22,11 @@
 | Lines run the wrong way on a part | `PRINT_UP` for that part, or its `bed_face` in the project |
 | Whole part looks like plate grain | Its bed height is wrong: check `PRINT_UP` points away from the bed |
 | Close-up nearly all blur | Higher `fstop` (22), or leave it out |
+| In a set: flooring, not a worktop | Camera too high: `el` 12 to 16 so the wall is in the picture |
+| In a set: flat, no shadow | The room light is too strong for the window: lower `strength` in `bl_set.SETS` |
+| In a set: all blur but one line | A small thing close up: give `fstop` 16 to 22 |
+| A caption cannot be read | It lies on the product: `caption_side`, or frame the cut looser |
+| A film file is tens of MB | Grain does not compress: `finish="clean"` on the film, or a higher `-crf` in `render.py` |
 | Orange looks salmon, red looks pink | The view transform is not "Khronos PBR Neutral" (older Blender): lower the light |
 
 ## Adding to the library
@@ -30,6 +35,24 @@
 - A colour: a row in `COLOUR`. Use the maker's hex if they publish one, and say when a colour is a guess.
 - A backdrop: a row in `BACKDROPS` in `bl_main.py`.
 - Another material: a branch in `other()`.
+- A set: a row in `SETS` in `bl_set.py` (worktop, wall, wall colour, room image, strength, dark or not); a worktop in `TOPS`.
+- A prop: a function in `bl_set.py` that takes its spec and the floor height and returns objects, added to `MAKERS`.
+
+## What to keep in the repository
+
+Commit `presentation.py`, the `.jpg` stills, the `.mp4` films and `out/render/viewer` (without `vendor/`, which is downloaded on first use). Leave out what can be made again and is large:
+
+```
+out/render/*.png
+out/render/*.stl
+out/render/raw/
+out/render/frames*/
+out/render/job*.json
+out/render/palette.json
+out/render/*.labels.json
+out/render/*.blend*
+out/render/viewer/vendor/
+```
 
 ## By hand in Blender
 

@@ -24,3 +24,14 @@ FILM = [
     dict(seconds=2, shot="exploded", explode=1.0),
     dict(seconds=3, shot="hero", assemble=True),
 ]
+
+# --- further, all optional: see references/presentation.md ---
+# SET = "oak"                                   # stand it on a worktop by a window: oak, concrete, walnut, slate
+# PROPS = [dict(kind="towel", at=(-200, 150), turn=15), dict(kind="bowl", at=(220, 140)),
+#          dict(kind="drops", at=(0, -120), spread=(150, 60))]          # mm, on the worktop, clear of the product
+# FILMS = {"promo": dict(set="oak", fps=24, cuts=[
+#     dict(start=dict(parts=["knob"], az=-80, el=8, focal=105, margin=2.4, fstop=5.6), seconds=2.2, orbit=14, push=0.9,
+#          caption="One idea, five words."),
+#     dict(start=dict(az=-38, el=12, focal=85), explode_start=1.0, assemble=True, seconds=2.6, caption="How it goes together."),
+#     dict(start=dict(az=-50, el=13, focal=90, margin=1.6), seconds=3.2, orbit=16, push=0.96,
+#          caption="Its name", sub="One line under it.", title=True, fade_out=0.6)])}

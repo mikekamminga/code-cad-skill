@@ -134,8 +134,10 @@ def publish_films(out):
         return
     os.makedirs(os.path.join(vdir, "films"), exist_ok=True)
     made = []
-    for mp4 in sorted(glob.glob(os.path.join(out, "*.mp4")), key=lambda p: ("draft" in p, "film" in os.path.basename(p), p)):
+    for mp4 in sorted(glob.glob(os.path.join(out, "*.mp4")), key=lambda p: (os.path.basename(p) == "film.mp4", p)):
         base = os.path.basename(mp4)
+        if base.endswith(("_draft.mp4", "_preview.mp4")):         # drafts are for checking, not for showing
+            continue
         shutil.copy(mp4, os.path.join(vdir, "films", base))
         made.append(dict(file="films/" + base, title=base[:-4].replace("_", " ").capitalize()))
     sc = json.load(open(scene))
@@ -182,6 +184,9 @@ def blender(job, out, show=("STILL:", "FILM:", "GLB:", "LIBRARY:", "NOTE:")):
                        capture_output=True, text=True)
     lines = [line for line in r.stdout.splitlines() if line.startswith(show)]
     print("\n".join(lines))
+    said = [line for line in r.stdout.splitlines() if line.startswith("FAILED:")]
+    if said:
+        sys.exit("\n".join(said) + "\nRESULT: Blender: FAILED")
     if "Traceback" in r.stderr or "Error" in r.stderr or not lines:
         sys.exit(r.stderr[-4000:] + "\nRESULT: Blender: FAILED")
 

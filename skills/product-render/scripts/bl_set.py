@@ -4,7 +4,6 @@ Everything is made here from nothing (no texture files): wood, stone, tiles, clo
 Sizes are metres in Blender; props are given in the project's millimetres.
 """
 import math
-import os
 import random
 
 import bpy

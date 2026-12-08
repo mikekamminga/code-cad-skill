@@ -21,7 +21,7 @@ The checks work like a linter for objects: each finding has a rule number, a par
 | X | The slicer: does it slice, would it add support, time and plastic |
 | R | The project's own requirements |
 
-**Status: version 0.2.** 3D printing (FDM, 0.4 mm nozzle) is the only process built. The library, the checks, the starter project and one example run and are tested with planted faults. A fresh agent given only this skill and a six-line brief designed the wall hook that is now the second example; what it found unclear was fixed (see `evals/README.md`). **Nothing designed with this skill has been printed yet**, and the test pieces for calibrating a printer have been built and sliced but not printed. The process numbers come from published guides, each with its source; see `docs/research`.
+**Status: version 0.4.** 3D printing (FDM, 0.4 mm nozzle) is the only process built. The library, the checks, the starter project and one example run and are tested with planted faults. A fresh agent given only this skill and a six-line brief designed the wall hook that is now the second example; what it found unclear was fixed (see `evals/README.md`). **Nothing designed with this skill has been printed yet**, and the test pieces for calibrating a printer have been built and sliced but not printed. The process numbers come from published guides, each with its source; see `docs/research`.
 
 The starter project, as the build draws it (assembled, cut open, exploded in the order of assembly):
 
@@ -40,7 +40,29 @@ The second example, designed by a fresh agent from a six-line brief with only th
 | Skill | What it does |
 | --- | --- |
 | `code-cad` | Design a part as code and check it before printing (the rest of this page) |
-| `product-render` | Show the design as a finished product: Blender renders that look 3D printed (layer lines, top fill, plate texture, filament colours), close-ups, exploded and labelled views, a short film and a web viewer to turn, explode and step through the assembly. Needs Blender 4.2 or newer. Start with `python3 skills/product-render/scripts/render.py all DIR` on any code-cad project |
+| `product-render` | Show the design as a finished product, in Blender |
+
+### product-render
+
+One command exports a code-cad project from FreeCAD and photographs it:
+
+```bash
+python3 skills/product-render/scripts/render.py all DIR
+```
+
+- **Pictures that look printed.** A bead per layer on walls, fill lines on top faces, plate grain on the face that lay on the bed, each from the part's own print direction; filament finishes and colours by name.
+- **Shots.** Hero, close-ups with depth of field, exploded in the order of assembly, labelled views, colourways.
+- **Settings.** The paper studio, or a worktop by a window with a wall behind and props beside it (`--set oak`); everything generated, no texture files.
+- **Films.** A walk-through (turn, take apart, put together, the mechanism moving) and captioned promos with hard cuts, wide and vertical.
+- **A web viewer.** Turn the model, explode it, step through its assembly, watch the films.
+
+![A printed jig on an oak worktop](docs/img/render-set.jpg)
+
+![Layer lines in a close-up](docs/img/render-closeup.jpg)
+
+![The starter project, exploded, with no set-up at all](docs/img/render-starter-exploded.jpg)
+
+It needs Blender 4.2 or newer (tested with 5.3 on Apple silicon), and Pillow and `ffmpeg` for labels, captions and films. **Status:** run end to end on two projects, a jig of eight printed parts and the untouched starter. The pictures show what a design looks like; they are not a check that it prints or fits, and seams, stringing and motion blur are not drawn.
 
 ## What you need
 
