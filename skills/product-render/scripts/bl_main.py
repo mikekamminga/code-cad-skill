@@ -86,19 +86,22 @@ class Product:
     def darkness(self):
         """Stops to open up for a dark product, 0 to 0.9: a photographer exposes a black product lighter than a
         grey card says, or it is one black mass. From the mean colour of the printed parts that are shown."""
-        lum = []
+        total, logs = 0.0, 0.0                       # big parts count for more: weighted by their size
         for ob in self.objs.values():
             if ob.hide_render:
                 continue
+            x, y, z = ob.dimensions
+            area = x * y + y * z + z * x
             for m in ob.data.materials:
                 g = m.node_tree.nodes.get("FDM")
                 if g:
                     c = g.inputs["Color"].default_value
-                    lum.append(0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2])
-        if not lum:
+                    lum = max(0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], 1e-4)
+                    total += area
+                    logs += area * math.log2(lum)
+        if not total:
             return 0.0
-        mean = sum(lum) / len(lum)
-        return min(0.9, max(0.0, 0.45 * math.log2(0.18 / max(mean, 1e-4))))
+        return min(0.9, max(0.0, 0.45 * (math.log2(0.18) - logs / total)))
 
     def layers(self, px_mm, true=True):
         """Layers are drawn at their true height: where one is under a pixel the material fades the grooves into a
