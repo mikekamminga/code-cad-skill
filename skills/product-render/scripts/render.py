@@ -194,6 +194,17 @@ def room(name, size="2k"):
         return None
 
 
+def stale(d, scene):
+    """True when the project's code is newer than the exported shapes: pictures of an old model are worse than none."""
+    then = os.path.getmtime(scene)
+    files = [os.path.join(d, f) for f in os.listdir(d) if f.endswith(".py")]
+    files += [os.path.join(d, "cadkit", f) for f in os.listdir(os.path.join(d, "cadkit"))] if os.path.isdir(os.path.join(d, "cadkit")) else []
+    new = [f for f in files if os.path.isfile(f) and os.path.getmtime(f) > then]
+    if new:
+        print("EXPORT: %s changed since the last export; exporting again" % ", ".join(sorted(os.path.basename(f) for f in new)[:4]))
+    return bool(new)
+
+
 def export(d, out):
     env = dict(os.environ, RENDER_PROJECT=d, RENDER_OUT=out, CADKIT_DETAIL="render")   # hardware drawn in full
     r = subprocess.run([find("FREECADCMD", FREECAD), os.path.join(HERE, "fc_export.py")], env=env,
@@ -270,7 +281,7 @@ def main():
             job[k] = getattr(a, k)
     if a.size:
         job["size"] = [int(v) for v in a.size.lower().split("x")]
-    if a.do in ("export", "all") or not os.path.exists(scene):
+    if a.do in ("export", "all") or not os.path.exists(scene) or stale(d, scene):
         export(d, out)
     if a.do in ("stills", "film", "all") and (a.set or '"set": "' in open(scene).read()):
         room("lebombo")                                      # the room the oak set asks for (bl_set.SETS)
