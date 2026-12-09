@@ -216,6 +216,85 @@ def holed(body, cutter, what=""):
     return cut_all(body, [cutter], must_cut=True, what=what)
 
 
+# --- ribs, fins and gussets: joined, and still joined after the cuts -----------
+PENDING = []        # stiffeners added, not yet compared with a finished part
+JOINTS = {}         # what -> dict(part, before, after, share, ribs, volume, least)
+
+
+def _joint_points(rib, step=1.5, most=40):
+    """Points on a shape's faces with the direction out of it, and the area each stands for."""
+    out = []
+    for k, f in enumerate(rib.Faces):
+        u0, u1, v0, v1 = f.ParameterRange
+        bb = f.BoundBox
+        n = max(3, min(most, int(max(bb.XLength, bb.YLength, bb.ZLength) / step) + 1))
+        pts = []
+        for i in range(n):
+            for j in range(n):
+                u, v = u0 + (i + 0.5) * (u1 - u0) / n, v0 + (j + 0.5) * (v1 - v0) / n
+                try:
+                    if not f.isPartOfDomain(u, v):
+                        continue
+                    nrm = f.normalAt(u, v)
+                except Exception:
+                    continue
+                pts.append((f.valueAt(u, v), nrm))
+        out += [(pt, nrm, f.Area / len(pts), k) for pt, nrm in pts]
+    return out
+
+
+def stiffened(body, ribs, what, least=0.6):
+    """Join ribs, fins or gussets to a body, and remember where they touch it.
+
+    Use this, not fuse_all, for anything added to make a part stiffer or stronger. When the part is
+    finished the build measures how much of that joint is left (S320): a window or slot cut
+    afterwards can leave a rib hanging on by its ends while the part is still one solid.
+    least: the share of the joint that must survive the cuts.
+    Finish the part function with settle(), or put @sh.part above it."""
+    ribs = [r for r in (ribs if isinstance(ribs, (list, tuple)) else [ribs]) if r is not None]
+    out = fuse_all([body] + ribs, one_piece=True, what=what)
+    pts = []
+    for i, rib in enumerate(ribs):
+        for pt, nrm, area, k in _joint_points(rib):
+            if body.isInside(pt + nrm * 0.3, 1e-4, True):
+                pts.append((pt, nrm, area, (i, k)))
+    if not pts:
+        raise ShapeError("%s: the stiffener does not touch the body anywhere" % what)
+    PENDING.append(dict(what=what, ribs=ribs, pts=pts, least=least))
+    return out
+
+
+def _settle(j, shape, part=""):
+    """A stiffener is as good as its worst footing: each of its faces that touched the body is counted
+    by itself (a fin stands on the foot with one face and against the column with another), and the
+    face that lost most decides. Faces that touched over less than 20 mm2 are left out."""
+    faces = {}
+    for pt, nrm, a, key in j["pts"]:
+        f = faces.setdefault(key, [0.0, 0.0])
+        f[0] += a
+        if shape.isInside(pt + nrm * 0.3, 1e-4, True) and shape.isInside(pt - nrm * 0.3, 1e-4, True):
+            f[1] += a
+    big = [f for f in faces.values() if f[0] >= 20.0] or list(faces.values())
+    before, after = min(big, key=lambda f: f[1] / f[0])
+    JOINTS[j["what"]] = dict(part=part, before=before, after=after, share=after / before, ribs=j["ribs"],
+                             volume=sum(r.common(shape).Volume for r in j["ribs"]), least=j["least"])
+
+
+def settle(shape, part=""):
+    """Measure every joint made with stiffened() against the finished shape. Returns the shape."""
+    while PENDING:
+        _settle(PENDING.pop(0), shape, part)
+    return shape
+
+
+def part(fn):
+    """Put above a part function: joints made with stiffened() inside it are measured when it returns."""
+    def wrapped(*a, **k):
+        return settle(fn(*a, **k), fn.__name__)
+    wrapped.__name__, wrapped.__doc__ = fn.__name__, fn.__doc__
+    return wrapped
+
+
 # --- moving ------------------------------------------------------------------
 def moved(shape, dx=0.0, dy=0.0, dz=0.0):
     """A copy of the shape, moved."""

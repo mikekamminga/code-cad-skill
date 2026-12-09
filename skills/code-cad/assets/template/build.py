@@ -3,6 +3,7 @@
     freecadcmd build.py                      # everything
     NO_PREVIEW=1 freecadcmd build.py         # no pictures (fast)
     NO_SLICE=1 freecadcmd build.py           # do not ask the slicer
+    NO_FEM=1 freecadcmd build.py             # no load simulation (fast)
     BOARD=other_board freecadcmd build.py    # another bought part (parts.py)
     SET="GAP=1.5,R=8" freecadcmd build.py    # other design numbers (model.py)
     ACCEPT=1 freecadcmd build.py             # this build is the new reference
@@ -23,7 +24,7 @@ except NameError:
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from cadkit import baseline, checks, render, slicer, process, params, shapes as sh
+from cadkit import baseline, checks, fem, render, slicer, process, params, shapes as sh
 from cadkit.report import Report
 from cadkit.bom import Bom
 from cadkit.process import MATERIALS
@@ -70,6 +71,14 @@ def main():
 
     rep.section("What it must do")
     model.contract(rep, L, P, S)
+
+    rep.section("Loads (simulated; printed parts counted as skin and infill)")
+    checks.lint_joints(rep, P)
+    if hasattr(model, "loads"):
+        fem.lint_loads(rep, model.loads(L, P), P, model.PRINT, p)
+    else:
+        rep.not_checked("S330", "all", "how far loaded parts move, and their stress",
+                        "model.py has no loads(): give one Load per thing a part carries, or return []")
 
     rep.section("Fit")
     checks.lint_overlaps(rep, everything, model.INTENDED)

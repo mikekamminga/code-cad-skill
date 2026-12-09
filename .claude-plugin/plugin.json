@@ -1,7 +1,7 @@
 {
   "name": "code-cad",
   "description": "Design physical parts as code (FreeCAD Python) and check them like a linter before printing; then show them as finished products: studio renders that look 3D printed, films and an orbit viewer (Blender).",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "keywords": [
     "cad",
     "freecad",

@@ -35,7 +35,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(HERE)
-NOISE = re.compile(r"^OCCT:|Write\s+Done|\(\d+ ents\)|%\)|Statistics on Transfer|\*{6}|WorkSession|Transfer Mode|Transferring Shape|"
+NOISE = re.compile(r"^OCCT:|ccx_elset|^Read ccx results|Write\s+Done|\(\d+ ents\)|%\)|Statistics on Transfer|\*{6}|WorkSession|Transfer Mode|Transferring Shape|"
                    r"^saving|^Recompute|Step File Name|^FreeCAD \d|FreeCAD contributors|"
                    r"free and open-source|^\s*$")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -125,7 +125,7 @@ def sweep(folder, spec):
     for v in [x for x in values.split(",") if x]:
         out = []
         code = build(folder, env=dict(SET=(base + "," if base else "") + "%s=%s" % (key, v),
-                                      NO_PREVIEW="1", NO_SLICE="1"), quiet=True, lines=out)
+                                      NO_PREVIEW="1", NO_SLICE="1", NO_FEM="1"), quiet=True, lines=out)
         result = next((l for l in reversed(out) if l.startswith("RESULT:")), "RESULT: none")
         bad = sorted({l.split()[1] for l in out if l.startswith("  FAIL ") and len(l.split()) > 1})
         warn = sorted({l.split()[1] for l in out if l.startswith("  WARN ") and len(l.split()) > 1})

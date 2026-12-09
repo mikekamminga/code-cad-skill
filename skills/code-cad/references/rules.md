@@ -58,6 +58,28 @@ P105 and P106 cast about 1,500 rays into the plastic from the surface and take t
 | S310 | Bending stress at the root of an arm under a force | material strength over a safety factor of 3; the across-layers strength if `along=False` | A hand sum for a flat arm held at one end. Solid section unless `shell=` is given: see the note below |
 | S311 | Strain at the root of a clip bent by its travel | the material's strain; halved across layers; 60 % for repeated use | Constant section or tapered |
 
+| S320 | The footing of each rib, fin or gusset after all cuts | 60 % of what it touched when it was joined (`least=`) | Only stiffeners joined with `sh.stiffened()`. Each face of the stiffener that touched the body is counted by itself and the worst decides: a fin still standing on the foot but cut loose from its column fails |
+| S330 | How far a part moves under a load case | `max_move` of the `Load` | Simulated (below). The stiffness is brought down for walls and infill |
+| S331 | Stress under that load | material strength over the safety factor | Judged on the stress 0.2 % of the part exceeds. A peak above the limit is a warning with its place: go and look there |
+| S332 | Pull across the layers under that load | strength between layers over the safety factor | Only when the bed face lies along an axis |
+| S333 | The force at which the first limit is reached, and which limit | tells only | The answer to "how hard can I push": the simulation is linear, so the limits scale with the force |
+| S334 | What each stiffener is worth: the same load without it | tells; warns when a stiffener over 5 % of the plastic gains under 1.15 times on every load case | Needs `sh.stiffened()` and at least one `Load` on the part |
+| S335 | A push test on the print against the simulation | within a factor 2 | With `measured=(newtons, mm)`; S330 then uses the measured stiffness |
+
+### Load cases (S330 to S335)
+
+`loads(L, P)` in `model.py` returns one `fem.Load` per thing a part carries: where it is held (`fem.side("-z")`, `fem.box(...)`, `fem.near(...)`), where it is pushed, the force as a vector in newtons, and how far it may move. The build meshes the part and solves it with CalculiX; both come with FreeCAD. One case takes 10 to 20 seconds. `NO_FEM=1` skips them (the loads are then listed as not checked). A model with no `loads()` gets one "not checked" line; a design that carries nothing returns `[]`.
+
+What the result is worth:
+
+- **A printed part is not solid.** The solver sees one even material. The build takes the skin (walls x line width, all round) in full and the infill by its density squared for stiffness and by its density for carrying load, mixed by volume, from `walls` and `infill` in `PRINT`. Three walls and 15 % infill come out near 40 % of solid for a part with 8 mm walls. The mix ignores that the skin sits where bending needs it, so it errs on the safe side: expect the print to be somewhat stiffer. There is no accepted ready-made material card for a printed part, because the answer changes with walls, infill, pattern and direction; this estimate and a push test are the honest pair.
+- **Layers.** S332 compares the pull along the print's up direction with the strength between layers, which is about a third of the strength along the lines.
+- **Sharp corners.** The peak stress at a sharp inside corner rises as the mesh gets finer and is not a material number. That is why S331 judges on the level 0.2 % of the part exceeds and reports the peak as a place. A peak at a thin link between two bodies is real: it found the fins of a tower that a window had cut loose.
+- **Not seen:** buckling of thin walls, creep under a standing load, heat, fatigue, a bad layer, parts that slide or lift where the model says "held".
+- **Linear.** Twice the force moves it twice as far. S333 uses that to give the force at the first limit, so there is no need to step the load up by hand.
+
+Give every stiffener and every opening a reason. A window in a wall that carries bending takes stiffness out with the cube of what it removes; S334 and a build with the window closed (a design number, `SET=`) say what it costs.
+
 The solid-section sum and the slicer can disagree in the same build: a part sliced with two walls and thin infill weighs a third of the solid and carries much less. Use `shell=` or set `walls` and `infill` in `PRINT`.
 
 Nothing here checks fatigue, creep under a standing load, or heat. PETG and PLA soften in a hot car.

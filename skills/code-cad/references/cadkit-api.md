@@ -11,6 +11,8 @@ Written by `tools/make_api.py` from the docstrings; do not edit by hand. Lengths
 Solid shapes and moves, on FreeCAD's Part module.
 
 - table `EPS`: 1e-06
+- table `PENDING`
+- table `JOINTS`: keys: 
 - table `BED_FACES`: keys: None, , -z, +z, flip, -y, +y, -x, +x
 
 - `box(x0, y0, z0, dx, dy, dz)` Box from its lowest corner.
@@ -37,6 +39,9 @@ Solid shapes and moves, on FreeCAD's Part module.
 - `cut_all(shape, cutters, must_cut=False, what='')` Cut every cutter out of the shape. With must_cut, a cut that removes nothing is an error: the cutter is in the wrong place (a hole that misses its wall is the commonest silent mistake in code CAD).
 - `joined(body, feature, what='')` Add a feature to a body and make sure it is really attached.
 - `holed(body, cutter, what='')` Cut one opening and make sure it really removed something.
+- `stiffened(body, ribs, what, least=0.6)` Join ribs, fins or gussets to a body, and remember where they touch it.
+- `settle(shape, part='')` Measure every joint made with stiffened() against the finished shape. Returns the shape.
+- `part(fn)` Put above a part function: joints made with stiffened() inside it are measured when it returns.
 - `moved(shape, dx=0.0, dy=0.0, dz=0.0)` A copy of the shape, moved.
 - `rotated(shape, axis, angle_deg, about=(0, 0, 0))` axis: 'x', 'y', 'z' or a vector.
 - `mirrored(shape, plane='x')` Mirror in the plane x = 0 ('x'), y = 0 ('y') or z = 0 ('z').
@@ -232,6 +237,7 @@ Measuring a design: does it fit together, and can it be printed?
 - `lint_thickness(rep, name, shape, process, level='warn')` P105 thin wall, P106 thin skin, P108 narrow slot, measured with rays (see thickness).
 - `lint_multiples(rep, items, process)` P110 widths in whole lines, P111 heights in whole layers. items: [(part, what, value, "line" | "layer")].
 - `lint_inserts(rep, name, shape, holes, min_wall)` S301: plastic around every heat-set insert or screw hole. holes: [(x, y, z, hole_d)] as assembled, z a height inside the hole.
+- `lint_joints(rep, parts)` S320: how much of each stiffener's joint is left in the finished part. Stiffeners are the ribs, fins and gussets added with shapes.stiffened().
 - `lint_unverified(rep, profiles, level='warn', show=12)` M401: sizes of bought parts that nobody has measured yet.
 - `lint_assembly(rep, steps, shapes, intended=())` A210 every part can reach its place, A211 every tool has room.
 
@@ -248,6 +254,25 @@ Quick strength sums for printed arms, clips and posts.
 - `allowed_strain(material, along=True, repeated=True)` Strain a flexing arm may see. Halved across the layers; 60 % of the one-time value for a clip that is used again and again.
 - `lint_beam(rep, part, what, force_n, length, width, thickness, material, along=True, safety=3.0, shell=None, rule='S310')` S310: bending stress in an arm against the material's design value. Without `shell` the section is taken as solid: then print it solid there (walls and infill in PRINT), or give shell= the wall thickness you print.
 - `lint_snap(rep, part, what, deflection, length, thickness, material, along=True, tapered=False, repeated=True, rule='S311')` S311: strain in a snap arm against what the material takes.
+
+## fem
+
+`from cadkit import fem`
+
+Load cases: push on a part in a simulation and see how far it moves.
+
+- table `POISSON`: 0.36
+- table `AXES`: keys: x, y, z
+
+- class `Load(part, what, hold, push, force, max_move, safety=3.0, measured=None)` One load case on one printed part.
+  - `.newtons()` 
+- `side(face)` The flat faces at one end of the part: "-z" is its underside, "+x" its far end in x.
+- `box(x0, y0, z0, x1, y1, z1)` Every face that lies wholly inside this box (as assembled).
+- `near(point, r)` Every face that lies wholly within r of a point: the wall of a hole, a small pad.
+- `printed(shape, row, process)` (stiffness factor, stress factor, words) for a part printed with the walls and infill of its PRINT row. The skin (walls x line width, all round) counts in full; the infill inside counts by its density squared for stiffness, the way open lattices behave (Gibson and Ashby), and by its density for carrying load. Mixing the two by volume ignores that the skin sits where bending needs it, so the result is on the safe side.
+- `available()` None if a simulation can run here, or the reason it cannot.
+- `solve(shape, hold, push, force, modulus, size=None)` Solve one case. Returns dict(move, at, stress, stress_typ, peak_at, pull, nodes, seconds); the stresses are for the even material the solver sees. `pull` is the largest tension on each axis.
+- `lint_loads(rep, loads, parts, print_rows, process)` Run every load case and report S330 to S335. Returns the results by (part, what).
 
 ## stack
 

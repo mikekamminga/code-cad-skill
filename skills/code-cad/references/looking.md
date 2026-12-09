@@ -15,7 +15,9 @@ Each panel has the size of the printed parts in its title (without stand-ins) an
 5. In the exploded view: do the parts come apart in the order of `steps()`? Is any part trapped behind another?
 6. Every screw: can you see its head from outside, and a straight line for the tool?
 7. Does anything stick out that would catch, or stand on a rounded face and wobble?
-8. Would a person know how to open it and which side is the front?
+8. Follow every rib, fin and gusset to both ends. What does it join, over what length? Is there an opening behind it? Was it joined with `sh.stiffened()` so S320 measures it?
+9. Follow each load from where it comes in to where the part is held. Does the path cross a window, a slot or a thin neck? Is there plastic nobody would miss?
+10. Would a person know how to open it and which side is the front?
 
 ## `out/view_print.png`: each part as it lies on the bed
 

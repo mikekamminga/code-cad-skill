@@ -44,6 +44,16 @@ These come from real projects built this way (cases for electronics, mounts, a s
 | Taking the slicer's "bridge" lines as a fault | Only support the slicer adds counts (X502) |
 | A part checked on the wrong face, because it was drawn as printed and moved later | Parts are drawn as assembled; `PRINT` holds the bed face; `on_bed` does the turning |
 
+## Strength
+
+| Mistake | What catches it |
+| --- | --- |
+| A fin joined to a column, then a window cut through the column behind it: one solid, prints well, and the fin hangs on by foot and tip. Found on the printed part | S320: join stiffeners with `sh.stiffened()`; put `@sh.part` above the part function |
+| A rib or gusset added "for strength" with no load it is there for; a fifth of the part's plastic | A `Load` in `loads()` for everything a part carries; S334 says what each stiffener is worth |
+| Windows and cut-outs for looks in a wall that carries bending | S330 with and without them (`SET=`); keep loaded sections plain |
+| Calling a part strong from a solid-section sum when it prints as two walls and thin infill | S330 to S332 count walls and infill from `PRINT`; `shell=` in the hand sums |
+| Trusting the simulated stiffness of a part nobody has pushed | S335: hang a weight on the print, measure, give `measured=` |
+
 ## Fit and assembly
 
 | Mistake | What catches it |

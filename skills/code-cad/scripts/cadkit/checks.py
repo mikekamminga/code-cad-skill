@@ -583,6 +583,28 @@ def lint_inserts(rep, name, shape, holes, min_wall):
     return worst
 
 
+def lint_joints(rep, parts):
+    """S320: how much of each stiffener's joint is left in the finished part. Stiffeners are the ribs,
+    fins and gussets added with shapes.stiffened()."""
+    from . import shapes as sh
+    while sh.PENDING:                               # the part function did not settle: find the part it is in
+        j = sh.PENDING.pop(0)
+        inside = {n: sum(r.common(parts[n]).Volume for r in j["ribs"]) for n in parts}
+        best = max(inside, key=inside.get, default=None)
+        if best and inside[best] > 0.5 * sum(r.Volume for r in j["ribs"]):
+            sh._settle(j, parts[best], best)
+        else:
+            rep.not_checked("S320", "?", "joint of %s" % j["what"],
+                            "the part was moved after the stiffener was added: put @sh.part above the part function")
+    for what, j in sh.JOINTS.items():
+        rep.check("S320", j["part"] or "?", "%s: least footing left after the cuts" % what, 100.0 * j["share"],
+                  j["share"] >= j["least"], unit="%", level="warn",
+                  limit=">= %d (%.0f of %.0f mm2)" % (100 * j["least"], j["after"], j["before"]),
+                  fix="a cut made after the stiffener was joined took its footing away: keep the cut clear of "
+                      "it, or leave ties across the opening")
+    return sh.JOINTS
+
+
 def lint_unverified(rep, profiles, level="warn", show=12):
     """M401: sizes of bought parts that nobody has measured yet."""
     from .params import unverified

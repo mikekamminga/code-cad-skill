@@ -22,7 +22,7 @@ import math
 from cadkit import shapes as sh
 from cadkit import features as ft
 from cadkit import hardware as hw
-from cadkit import process, params, checks, strength
+from cadkit import process, params, checks, strength, fem
 from cadkit.assembly import Step, driver
 
 import parts as bought
@@ -273,6 +273,14 @@ def contract(rep, L, P, S):
                     "no check exists; the steady stress is about a sixth of the design value")
     rep.not_checked("R030", "wall", "what the wall and its plugs really hold",
                     "not known here; R012 compares with an assumed 250 N")
+
+
+def loads(L, P):
+    """What the part carries, for the simulation: held by its back on the wall, the coil's weight in the saddle."""
+    w = L["WIDTH"]
+    return [fem.Load("hook", "coil in the saddle", hold=fem.side("-x"),
+                     push=fem.box(L["x_face"] - 0.1, -w, L["z_saddle"] - 0.1, L["x_tip_in"] + 0.1, w, L["zc"] + 0.1),
+                     force=(0, 0, -L["force"]), max_move=1.0)]
 
 
 def thin_features(L):

@@ -21,7 +21,7 @@ The checks work like a linter for objects: each finding has a rule number, a par
 | X | The slicer: does it slice, would it add support, time and plastic |
 | R | The project's own requirements |
 
-**Status: version 0.5.** 3D printing (FDM, 0.4 mm nozzle) is the only process built. The library, the checks, the starter project and one example run and are tested with planted faults. A fresh agent given only this skill and a six-line brief designed the wall hook that is now the second example; what it found unclear was fixed (see `evals/README.md`). **Nothing designed with this skill has been printed yet**, and the test pieces for calibrating a printer have been built and sliced but not printed. The process numbers come from published guides, each with its source; see `docs/research`.
+**Status: version 0.6.** 3D printing (FDM, 0.4 mm nozzle) is the only process built. The library, the checks, the starter project and one example run and are tested with planted faults. A fresh agent given only this skill and a six-line brief designed the wall hook that is now the second example; what it found unclear was fixed (see `evals/README.md`). **One design has been printed** (a guided whetstone jig of eight parts); the first fault found on the print, side fins cut loose by a window, became the joint check and the load simulation below. The test pieces for calibrating a printer have been built and sliced but not printed. The process numbers come from published guides, each with its source; see `docs/research`.
 
 The starter project, as the build draws it (assembled, cut open, exploded in the order of assembly):
 
@@ -41,6 +41,12 @@ The second example, designed by a fresh agent from a six-line brief with only th
 | --- | --- |
 | `code-cad` | Design a part as code and check it before printing (the rest of this page) |
 | `product-render` | Show the design as a finished product, in Blender |
+
+### Loads, simulated
+
+A part that carries something gets a load case: where it is held, where it is pushed, how hard, how far it may move. The build meshes it and solves it with the CalculiX solver that comes with FreeCAD, in 10 to 20 seconds a case, and reports how far it moves, the stress, the pull across the layers, and the force at which the first limit is reached. A printed part is counted as a skin of walls round sparse infill, from the walls and infill it will be printed with; a push test on the print (a bottle of water and a ruler) replaces that estimate.
+
+Ribs, fins and gussets are joined with `sh.stiffened()`. The build then measures how much of each one's footing is left after all the cuts, and re-runs each load without it to say what it is worth: "side fins, 18 % of the plastic, 10 times stiffer sideways, 1.05 times along the stroke".
 
 ### A hardware library
 

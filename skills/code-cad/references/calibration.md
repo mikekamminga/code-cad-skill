@@ -62,6 +62,17 @@ and rebuild. Because every position comes from `layout()`, the model follows. Ke
 
 Things a listing rarely gives and a caliper must: where a connector sits on a board and how far it sticks out, the height of the tallest part, the real diameter of a "30 mm" fan hole pattern, the room a plug's housing needs.
 
+## 4. Push tests (per loaded part)
+
+The simulation's stiffness for a printed part is an estimate from walls and infill. A push test replaces it with what this printer made, and takes five minutes:
+
+1. Hold the part the way its `Load` says (clamp the foot to the table edge, screw the plate to a board).
+2. Hang a known weight where the load acts, in its direction: a filled bottle on a string is 10 N per litre. A luggage scale pulls sideways.
+3. Measure how far that point moves: a ruler behind it and a phone photo before and after, or a caliper's depth rod against a fixed block.
+4. Put it in the load: `fem.Load(..., measured=(newtons, mm))`.
+
+S335 compares it with the simulation and warns beyond a factor of two (then the hold, the walls printed or the material are not what the model says). S330 from then on uses the measured stiffness and says "printed and measured". Take the weight off and check the part comes back: if it stays bent, that load is already too much.
+
 ## After a print
 
 Write down what was learned where the next build will use it:

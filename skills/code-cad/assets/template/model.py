@@ -235,6 +235,12 @@ def contract(rep, L, P, S):
     rep.assume("Used indoors; nothing here is sealed.")
 
 
+def loads(L, P):
+    """One fem.Load per thing a part carries: where it is held, where it is pushed, how hard, how far it
+    may move. The build simulates each one. A case that carries nothing returns []."""
+    return []
+
+
 def thin_features(L):
     """Widths and heights that must be whole lines or layers."""
     p = L["p"]
